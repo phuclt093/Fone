@@ -1,28 +1,28 @@
 :root {
-  --bg: #f8fafc;
-  --bg-soft: #f1f5f9;
+  --bg: #faf9f7;
+  --bg-soft: #f3f1ed;
   --panel: #ffffff;
-  --border: #e2e8f0;
-  --border-strong: #cbd5e1;
-  --text: #0f172a;
-  --text-2: #334155;
-  --muted: #64748b;
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
-  --accent-bright: #0ea5e9;
-  --accent-soft: #eff6ff;
-  --accent-border: #93c5fd;
+  --border: #e6e2dc;
+  --border-strong: #d4cec5;
+  --text: #12141a;
+  --text-2: #393d47;
+  --muted: #6c707d;
+  --accent: #e8482c;
+  --accent-hover: #c9361d;
+  --accent-bright: #ff6b35;
+  --accent-soft: #fff2ee;
+  --accent-border: #fdb4a2;
   --teal-soft: #f0fdfa;
   --teal: #0d9488;
-  --sky-soft: #e0f2fe;
-  --sky: #0284c7;
-  --indigo-soft: #eef2ff;
-  --indigo: #4f46e5;
+  --sky-soft: #fff4ed;
+  --sky: #ea580c;
+  --indigo-soft: #fdf2f8;
+  --indigo: #db2777;
   --amber-soft: #fffbeb;
   --amber: #d97706;
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
-  --shadow-md: 0 10px 28px -8px rgba(15, 23, 42, 0.09), 0 2px 6px rgba(15, 23, 42, 0.04);
-  --shadow-lg: 0 22px 50px -16px rgba(37, 99, 235, 0.22), 0 8px 20px -8px rgba(15, 23, 42, 0.08);
+  --shadow-sm: 0 1px 2px rgba(18, 20, 26, 0.05);
+  --shadow-md: 0 10px 28px -8px rgba(18, 20, 26, 0.09), 0 2px 6px rgba(18, 20, 26, 0.04);
+  --shadow-lg: 0 24px 54px -16px rgba(232, 72, 44, 0.24), 0 10px 24px -8px rgba(18, 20, 26, 0.14);
   --radius: 16px;
 }
 
@@ -38,8 +38,8 @@ body {
   margin: 0;
   font-family: "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
   background:
-    radial-gradient(920px 480px at 88% -8%, rgba(14, 165, 233, 0.17), transparent 55%),
-    radial-gradient(760px 420px at 8% 0%, rgba(79, 70, 229, 0.10), transparent 55%),
+    radial-gradient(920px 480px at 88% -8%, rgba(255, 107, 53, 0.14), transparent 55%),
+    radial-gradient(760px 420px at 8% 0%, rgba(255, 59, 92, 0.09), transparent 55%),
     var(--bg);
   color: var(--text);
   line-height: 1.6;
@@ -52,7 +52,7 @@ a {
 
 /* Suite bar */
 .suite {
-  background: #f1f5f9;
+  background: #f3f1ed;
   border-bottom: 1px solid var(--border);
   font-size: 13px;
   padding: 7px 22px;
@@ -143,18 +143,18 @@ a {
 }
 
 .nav .btn-nav {
-  background: var(--accent);
+  background: linear-gradient(135deg, #ff3b5c 0%, #ff6b35 100%);
   color: #ffffff !important;
   padding: 8px 16px;
   border-radius: 999px;
   font-weight: 650;
   font-size: 13.5px;
-  box-shadow: 0 2px 8px rgba(5, 150, 105, 0.25);
+  box-shadow: 0 3px 10px rgba(232, 72, 44, 0.28);
   margin-left: 4px;
 }
 
 .nav .btn-nav:hover {
-  background: var(--accent-hover);
+  background: linear-gradient(135deg, #e82c4e 0%, #e85520 100%);
 }
 
 /* Layout */
@@ -219,7 +219,7 @@ p:last-child {
   text-transform: uppercase;
   color: var(--accent-hover);
   background: var(--accent-soft);
-  border: 1px solid #a7f3d0;
+  border: 1px solid var(--accent-border);
   padding: 4px 12px;
   border-radius: 999px;
   font-weight: 700;
@@ -291,7 +291,7 @@ p:last-child {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  background: var(--accent);
+  background: linear-gradient(135deg, #ff3b5c 0%, #ff6b35 100%);
   color: #ffffff;
   padding: 11px 20px;
   border-radius: 999px;
@@ -299,15 +299,15 @@ p:last-child {
   font-weight: 650;
   font-size: 14.5px;
   border: 1px solid transparent;
-  box-shadow: 0 4px 14px rgba(5, 150, 105, 0.28);
+  box-shadow: 0 5px 16px rgba(232, 72, 44, 0.28);
   transition: background 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
   cursor: pointer;
 }
 
 .btn:hover {
-  background: var(--accent-hover);
+  background: linear-gradient(135deg, #e82c4e 0%, #e85520 100%);
   transform: translateY(-1px);
-  box-shadow: 0 8px 20px rgba(5, 150, 105, 0.34);
+  box-shadow: 0 8px 22px rgba(232, 72, 44, 0.36);
 }
 
 .btn.ghost {
@@ -328,13 +328,13 @@ p:last-child {
   height: 17px;
 }
 
-/* Interactive Light KeyPod Preview */
+/* Interactive Fone Obsidian Preview */
 .preview-stage {
   position: relative;
-  background: linear-gradient(155deg, #ffffff 0%, #ecfdf5 100%);
-  border: 1px solid #a7f3d0;
-  border-radius: 22px;
-  padding: 18px;
+  background: linear-gradient(155deg, #12151f 0%, #0b0d13 100%);
+  border: 1px solid #262c3c;
+  border-radius: 20px;
+  padding: 16px;
   box-shadow: var(--shadow-lg);
 }
 
@@ -460,7 +460,7 @@ p:last-child {
   font-weight: 650;
   color: var(--accent-hover);
   background: var(--accent-soft);
-  border: 1px solid #a7f3d0;
+  border: 1px solid var(--accent-border);
   padding: 2px 9px;
   border-radius: 999px;
 }
@@ -568,21 +568,27 @@ p:last-child {
   gap: 10px;
   margin-top: 12px;
   font-size: 12.5px;
-  color: var(--muted);
+  color: #9ba3b4;
   flex-wrap: wrap;
+}
+
+.preview-foot kbd {
+  background: #1a1e2a;
+  border-color: #2f3648;
+  color: #e6e9f2;
 }
 
 .preview-chip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  background: #ffffff;
-  border: 1px solid var(--border);
+  background: rgba(255, 90, 54, 0.14);
+  border: 1px solid rgba(255, 90, 54, 0.32);
   border-radius: 999px;
   padding: 3px 10px;
   font-size: 12px;
-  color: var(--text-2);
-  font-weight: 600;
+  color: #ff9c80;
+  font-weight: 700;
 }
 
 /* Cards & Grids */
@@ -631,6 +637,7 @@ p:last-child {
 .ico.sky { background: var(--sky-soft); color: var(--sky); }
 .ico.indigo { background: var(--indigo-soft); color: var(--indigo); }
 .ico.amber { background: var(--amber-soft); color: var(--amber); }
+.ico.teal { background: var(--teal-soft); color: var(--teal); }
 
 .step-num {
   width: 30px;
@@ -638,7 +645,7 @@ p:last-child {
   border-radius: 999px;
   background: var(--accent-soft);
   color: var(--accent-hover);
-  border: 1px solid #a7f3d0;
+  border: 1px solid var(--accent-border);
   display: grid;
   place-items: center;
   font-weight: 800;
@@ -751,8 +758,8 @@ kbd,
 /* CTA banner */
 .cta {
   margin-top: 64px;
-  background: linear-gradient(135deg, #d1fae5 0%, #ecfdf5 55%, #ffffff 100%);
-  border: 1px solid #a7f3d0;
+  background: linear-gradient(135deg, #fff1ec 0%, #fff7f4 55%, #ffffff 100%);
+  border: 1px solid var(--accent-border);
   border-radius: 20px;
   padding: 32px;
   display: flex;
@@ -806,8 +813,8 @@ kbd,
 
 .os-card.os-preferred {
   border-color: var(--accent);
-  background: linear-gradient(180deg, #ecfdf5 0%, #ffffff 45%);
-  box-shadow: 0 12px 30px -10px rgba(5, 150, 105, 0.22);
+  background: linear-gradient(180deg, #fff3ef 0%, #ffffff 45%);
+  box-shadow: 0 12px 30px -10px rgba(232, 72, 44, 0.22);
 }
 
 .os-badge {
@@ -817,7 +824,7 @@ kbd,
   right: 18px;
   background: var(--accent-soft);
   color: var(--accent-hover);
-  border: 1px solid #a7f3d0;
+  border: 1px solid var(--accent-border);
   font-size: 11.5px;
   font-weight: 700;
   padding: 3px 10px;
@@ -1041,18 +1048,20 @@ footer.site {
   }
 }
 
-/* Interactive Fone Browser demo card */
-.fone-demo-tabs { display: flex; gap: 6px; padding: 8px 10px 0; background: #e2e8f0; border-radius: 12px 12px 0 0; overflow-x: auto; }
-.fone-dtab { font-size: 12px; padding: 5px 10px; border-radius: 8px 8px 0 0; background: rgba(255,255,255,.55); color: #475569; border: 1px solid transparent; cursor: pointer; white-space: nowrap; }
-.fone-dtab.active { background: #fff; color: #0f172a; font-weight: 700; border-color: #cbd5e1; border-bottom-color: #fff; }
-.fone-dtab.hib { opacity: .62; font-style: italic; }
-.fone-demo-bar { display: flex; align-items: center; gap: 6px; padding: 8px 10px; background: #fff; border-bottom: 1px solid #e2e8f0; flex-wrap: wrap; }
-.fone-demo-url { flex: 1; min-width: 140px; font-size: 12px; padding: 5px 10px; border-radius: 999px; background: #f1f5f9; color: #334155; font-family: ui-monospace, monospace; }
-.fone-demo-pill { font-size: 11.5px; font-weight: 700; padding: 4px 10px; border-radius: 999px; border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; cursor: pointer; }
-.fone-demo-pill.on { background: #eff6ff; border-color: #93c5fd; color: #1d4ed8; }
-.fone-demo-pill.ram-ok { background: #ecfdf5; border-color: #6ee7b7; color: #047857; }
-.fone-demo-pill.ram-hi { background: #fef2f2; border-color: #fca5a5; color: #b91c1c; }
-.fone-demo-body { padding: 14px; background: #fff; border-radius: 0 0 12px 12px; }
-.fone-ram-meter { height: 10px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin: 10px 0 8px; }
-.fone-ram-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #0ea5e9, #2563eb); transition: width .28s ease; }
-.fone-demo-stats { display: flex; justify-content: space-between; font-size: 12.5px; color: #475569; gap: 8px; flex-wrap: wrap; }
+/* Interactive Fone Browser demo card (Obsidian + Coral-Ember) */
+.fone-demo-tabs { display: flex; gap: 5px; padding: 8px 10px 6px; background: #0e1017; border-radius: 12px 12px 0 0; border-bottom: 1px solid #202534; overflow-x: auto; }
+.fone-dtab { font-size: 12px; padding: 5px 11px; border-radius: 9px; background: transparent; color: #8c95a8; border: 1px solid transparent; cursor: pointer; white-space: nowrap; transition: background .15s ease, color .15s ease; }
+.fone-dtab:hover { background: #191d29; color: #dde2ee; }
+.fone-dtab.active { background: #1d2130; color: #f6f8fc; font-weight: 700; border-color: #2f3649; box-shadow: inset 0 2px 0 #ff5a36; }
+.fone-dtab.hib { opacity: .58; font-style: italic; }
+.fone-demo-bar { display: flex; align-items: center; gap: 6px; padding: 8px 10px; background: #151822; border-bottom: 1px solid #242938; flex-wrap: wrap; }
+.fone-demo-url { flex: 1; min-width: 140px; font-size: 12px; padding: 5px 11px; border-radius: 999px; background: #0c0e14; border: 1px solid #262c3d; color: #d8dde8; font-family: ui-monospace, monospace; }
+.fone-demo-pill { font-size: 11.5px; font-weight: 700; padding: 4px 10px; border-radius: 999px; border: 1px solid #2c3345; background: #1c202e; color: #c7cedd; cursor: pointer; }
+.fone-demo-pill.on { background: rgba(255, 90, 54, 0.16); border-color: rgba(255, 90, 54, 0.42); color: #ff9c80; }
+.fone-demo-pill.ram-ok { background: rgba(52, 211, 153, 0.14); border-color: rgba(52, 211, 153, 0.36); color: #6ee7b7; }
+.fone-demo-pill.ram-hi { background: rgba(251, 113, 133, 0.16); border-color: rgba(251, 113, 133, 0.42); color: #fda4af; }
+.fone-demo-body { padding: 14px; background: #131620; border-radius: 0 0 12px 12px; color: #d5dbe8; }
+.fone-ram-meter { height: 9px; background: #202535; border-radius: 999px; overflow: hidden; margin: 10px 0 8px; }
+.fone-ram-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #ff3b5c 0%, #ff6b35 60%, #ffbe55 100%); transition: width .28s ease; }
+.fone-demo-stats { display: flex; justify-content: space-between; font-size: 12.5px; color: #9ba4b8; gap: 8px; flex-wrap: wrap; }
+.fone-demo-stats strong { color: #f6f8fc; }

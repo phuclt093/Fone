@@ -551,7 +551,7 @@ namespace FoneBrowser
         private void SyncAdBlockBtn()
         {
             _btnAdBlock.Text = _adBlockEnabled ? "🛡 AdBlock" : "🛡 Tắt";
-            _btnAdBlock.ForeColor = _adBlockEnabled ? Color.FromArgb(3, 105, 161) : Color.FromArgb(100, 116, 139);
+            _btnAdBlock.ForeColor = _adBlockEnabled ? Color.FromArgb(232, 72, 44) : Color.FromArgb(100, 116, 139);
         }
 
         private void UpdateRamDisplay()
@@ -757,20 +757,20 @@ namespace FoneBrowser
             int hib = _tabStates.Count(t => t.Hibernated);
             return @"<!doctype html><html lang='vi'><head><meta charset='utf-8'><title>Tab mới — Fone</title>
 <style>
-*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#f8fafc;color:#0f172a;font-family:'Segoe UI',system-ui,sans-serif}
-.wrap{width:100%;max-width:680px;text-align:center}
-.badge{width:50px;height:50px;border-radius:14px;background:linear-gradient(135deg,#0ea5e9,#2563eb 55%,#4f46e5);color:#fff;font-weight:800;font-size:26px;display:inline-flex;align-items:center;justify-content:center;margin-right:12px}
-.head{display:inline-flex;align-items:center;margin-bottom:18px}.brand{font-size:30px;font-weight:800;text-align:left}.sub{font-size:13px;color:#64748b}
-form{display:flex;gap:8px;background:#fff;border:1.5px solid #cbd5e1;border-radius:999px;padding:6px 8px 6px 18px;margin:18px 0}
-input{flex:1;border:0;outline:0;font-size:15px}button{border:0;border-radius:999px;padding:9px 20px;background:linear-gradient(135deg,#0ea5e9,#2563eb);color:#fff;font-weight:600;cursor:pointer}
-.pills{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:22px}.pill{font-size:12px;padding:5px 12px;border-radius:999px;background:#fff;border:1px solid #e2e8f0;color:#475569}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(900px 460px at 50% -10%,rgba(255,90,54,.14),transparent 62%),#0e1017;color:#eef1f7;font-family:'Segoe UI',system-ui,sans-serif}
+.wrap{width:100%;max-width:660px;text-align:center}
+.head{display:inline-flex;align-items:center;gap:14px;margin-bottom:22px}.brand{font-size:30px;font-weight:800;letter-spacing:-.02em;text-align:left}.sub{font-size:13px;color:#8e97ab}
+form{display:flex;gap:8px;background:#161923;border:1.5px solid #262c3d;border-radius:999px;padding:6px 8px 6px 20px;margin:18px 0;transition:border-color .15s}
+form:focus-within{border-color:#ff5a36}
+input{flex:1;border:0;outline:0;background:transparent;color:#eef1f7;font-size:15px}button{border:0;border-radius:999px;padding:9px 22px;background:linear-gradient(135deg,#ff3b5c,#ff6b35);color:#fff;font-weight:700;cursor:pointer}
+.pills{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-bottom:24px;font-size:12.5px;color:#8e97ab}.pills b{color:#eef1f7}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:10px}
-a.tile{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 8px;border-radius:14px;background:#fff;border:1px solid #e2e8f0;color:#0f172a;text-decoration:none;font-size:13px;font-weight:600}
-a.tile:hover{border-color:#2563eb}
+a.tile{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 8px;border-radius:14px;background:#161923;border:1px solid #252b3b;color:#e6eaf3;text-decoration:none;font-size:13px;font-weight:600;transition:border-color .15s,transform .15s}
+a.tile:hover{border-color:#ff5a36;transform:translateY(-2px)}
 </style></head><body><div class='wrap'>
-<div class='head'><div class='badge'>F</div><div><div class='brand'>Fone <span style='font-size:13px;color:#64748b'>v" + AppVersion + @"</span></div><div class='sub'>Lướt web siêu nhẹ · Tự ngủ đông tab nền · Chặn quảng cáo gốc</div></div></div>
+<div class='head'><svg width='48' height='48' viewBox='0 0 128 128' aria-hidden='true'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0%' stop-color='#ff3b5c'/><stop offset='52%' stop-color='#ff6b35'/><stop offset='100%' stop-color='#ffbe55'/></linearGradient></defs><rect x='6' y='6' width='116' height='116' rx='30' fill='#151822' stroke='#2b3145' stroke-width='2'/><path d='M32 32 L100 32 L87 51 L51 51 L46 61 L82 61 L71 78 L42 78 L34 98 L18 98 Z' fill='url(#g)'/></svg><div><div class='brand'>Fone <span style='font-size:13px;color:#8e97ab;font-weight:600'>v" + AppVersion + @"</span></div><div class='sub'>Lướt web siêu nhẹ · Tự ngủ đông tab nền · Chặn quảng cáo gốc</div></div></div>
 <form id='sf'><input id='q' placeholder='Tìm với Google hoặc nhập địa chỉ web...' autofocus><button>Đi</button></form>
-<div class='pills'><span class='pill'>🛡 Đã chặn: <b>" + _blockedCount + @"</b></span><span class='pill'>💤 Ngủ đông: <b>" + hib + @" tab</b></span><span class='pill'>⚡ Nhân: <b>WebView2</b></span></div>
+<div class='pills'><span>🛡 Đã chặn <b>" + _blockedCount + @"</b></span><span>·</span><span>💤 Ngủ đông <b>" + hib + @" tab</b></span><span>·</span><span>⚡ Nhân <b>WebView2</b></span></div>
 <div class='grid'>
 <a class='tile' href='https://www.google.com'>Google</a>
 <a class='tile' href='https://www.youtube.com'>YouTube</a>

@@ -1,21 +1,21 @@
 {
-  "version": "0.1.1",
-  "tag_name": "v0.1.1",
-  "html_url": "https://github.com/phuclt093/Fone/releases/tag/v0.1.1",
+  "version": "0.1.2",
+  "tag_name": "v0.1.2",
+  "html_url": "https://github.com/phuclt093/Fone/releases/tag/v0.1.2",
   "notes": "Sửa tương phản màu nút và nhãn tab trên theme GTK tối (Linux Mint Dark), thêm nút + Tab mới rõ nét trên thanh công cụ và đầu dải tab.",
   "published_at": "2026-12-14T03:20:00Z",
   "assets": [
     {
-      "name": "Fone-Setup-0.1.1.exe",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.1/Fone-Setup-0.1.1.exe"
+      "name": "Fone-Setup-0.1.2.exe",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.2/Fone-Setup-0.1.2.exe"
     },
     {
-      "name": "Fone-Portable-0.1.1-win64.zip",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.1/Fone-Portable-0.1.1-win64.zip"
+      "name": "Fone-Portable-0.1.2-win64.zip",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.2/Fone-Portable-0.1.2-win64.zip"
     },
     {
-      "name": "fone_0.1.1_amd64.deb",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.1/fone_0.1.1_amd64.deb"
+      "name": "fone_0.1.2_amd64.deb",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.2/fone_0.1.2_amd64.deb"
     }
   ]
 }

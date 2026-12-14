@@ -14,7 +14,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "eco_ram_mode": True,               # Chế độ tiết kiệm RAM (tắt page-cache lớn + hạ ưu tiên tiến trình nền)
     "hibernate_minutes": 5,             # Tự ngủ đông tab nền sau N phút (0 = tắt)
     "restore_session": True,            # Khôi phục tab phiên trước (mở ở trạng thái ngủ đông để khởi động tức thì)
-    "dark_mode": False,                 # Giao diện tối / sáng
+    "dark_mode": True,                  # Giao diện Obsidian tối tinh tế mặc định (có thể chuyển Sáng 1 chạm)
     "homepage": "fone://newtab",        # Trang chủ
     "download_dir": str(Path.home() / "Downloads"),
     "quick_links": [
