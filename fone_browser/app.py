@@ -15,9 +15,10 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
+gi.require_version("GdkPixbuf", "2.0")
 gi.require_version("WebKit2", "4.1")
 
-from gi.repository import Gdk, Gio, GLib, Gtk, Pango, WebKit2  # noqa: E402
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, WebKit2  # noqa: E402
 
 from . import ROOT_DIR, __version__  # noqa: E402
 from .adblock import FILTER_IDENTIFIER, build_content_blocker_json  # noqa: E402
@@ -70,6 +71,9 @@ class BrowserTab:
         self.tab_widget.connect("button-press-event", self._on_tab_press)
 
         inner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
+        self.favicon_img = Gtk.Image()
+        self.favicon_img.get_style_context().add_class("fone-tab-favicon")
+
         self.dot_label = Gtk.Label(label="●")
         self.dot_label.get_style_context().add_class("fone-tab-dot")
         self.dot_label.set_no_show_all(True)
@@ -77,8 +81,8 @@ class BrowserTab:
         self.tab_label = Gtk.Label()
         self.tab_label.get_style_context().add_class("fone-tab-title")
         self.tab_label.set_ellipsize(Pango.EllipsizeMode.END)
-        self.tab_label.set_max_width_chars(20)
-        self.tab_label.set_width_chars(10)
+        self.tab_label.set_max_width_chars(24)
+        self.tab_label.set_width_chars(13)
         self.tab_label.set_xalign(0.0)
 
         self.close_btn = Gtk.Button()
@@ -88,10 +92,12 @@ class BrowserTab:
         self.close_btn.set_tooltip_text("Đóng tab (Ctrl+W)")
         self.close_btn.connect("clicked", lambda _b: self.window.close_tab(self))
 
+        inner.pack_start(self.favicon_img, False, False, 0)
         inner.pack_start(self.dot_label, False, False, 0)
         inner.pack_start(self.tab_label, True, True, 0)
         inner.pack_end(self.close_btn, False, False, 0)
         self.tab_widget.add(inner)
+        self._set_default_favicon()
         self.tab_widget.show_all()
 
         if self.hibernated:
@@ -127,6 +133,7 @@ class BrowserTab:
         wv.connect("load-changed", self._on_load_changed)
         wv.connect("notify::title", self._on_title_changed)
         wv.connect("notify::uri", self._on_uri_changed)
+        wv.connect("notify::favicon", self._on_favicon_changed)
         wv.connect("notify::estimated-load-progress", self._on_progress_changed)
         wv.connect("mouse-target-changed", self._on_mouse_target_changed)
         wv.connect("create", self._on_create_popup)
@@ -143,6 +150,34 @@ class BrowserTab:
         wv.show()
         return wv
 
+    def _set_default_favicon(self) -> None:
+        if is_internal_url(self.url) and self.window.fone_mini_pixbuf is not None:
+            self.favicon_img.set_from_pixbuf(self.window.fone_mini_pixbuf)
+        else:
+            self.favicon_img.set_from_icon_name("web-browser-symbolic", Gtk.IconSize.MENU)
+
+    def _on_favicon_changed(self, wv: WebKit2.WebView, _pspec) -> None:
+        if is_internal_url(self.url):
+            self._set_default_favicon()
+            return
+        surf = wv.get_favicon()
+        if surf is None:
+            self._set_default_favicon()
+            return
+        try:
+            w = surf.get_width()
+            h = surf.get_height()
+            if w > 0 and h > 0:
+                pb = Gdk.pixbuf_get_from_surface(surf, 0, 0, w, h)
+                if pb is not None:
+                    scaled = pb.scale_simple(16, 16, GdkPixbuf.InterpType.BILINEAR)
+                    if scaled is not None:
+                        self.favicon_img.set_from_pixbuf(scaled)
+                        return
+        except Exception:
+            pass
+        self._set_default_favicon()
+
     def _apply_webview_settings(self, wv: WebKit2.WebView) -> None:
         cfg = self.window.config
         eco = bool(cfg.get("eco_ram_mode", True))
@@ -153,7 +188,15 @@ class BrowserTab:
         s.set_media_playback_requires_user_gesture(bool(cfg.get("block_autoplay", True)))
         s.set_auto_load_images(not self.lite_mode)
         s.set_enable_javascript(True)
-        # Chỉ bật GPU tăng tốc khi trang thực sự cần (video/WebGL) để cắt ~80-100 MB RAM ở trang tĩnh
+        # Đặt font hiện đại không chân sắc nét (tránh WebKit rơi về DejaVu Serif gây vỡ chữ)
+        s.set_default_font_family("Noto Sans")
+        s.set_sans_serif_font_family("Noto Sans")
+        s.set_serif_font_family("Liberation Serif")
+        s.set_monospace_font_family("Noto Mono")
+        s.set_default_font_size(16)
+        s.set_default_monospace_font_size(13)
+        s.set_minimum_font_size(11)
+        # Chỉ bật GPU tăng tốc khi trang thực sự cần (video/WebGL) để cắt RAM ở trang tĩnh
         if hasattr(s, "set_hardware_acceleration_policy"):
             policy = (
                 WebKit2.HardwareAccelerationPolicy.ON_DEMAND
@@ -216,10 +259,12 @@ class BrowserTab:
         assert self.webview is not None
         if is_internal_url(self.url):
             self.title = "Tab mới"
+            self._set_default_favicon()
             self.webview.load_html(self.window.build_newtab_html(), "fone://newtab")
             self.update_tab_label()
             self.window.sync_toolbar(self)
             return
+        self._set_default_favicon()
         self.webview.load_uri(self.url)
         self.update_tab_label()
         self.window.sync_toolbar(self)
@@ -344,9 +389,11 @@ class FoneWindow(Gtk.ApplicationWindow):
             self.get_style_context().add_class("fone-dark")
 
         icon_path = ROOT_DIR / "assets" / "fone-icon.svg"
+        self.fone_mini_pixbuf: Optional[GdkPixbuf.Pixbuf] = None
         if icon_path.is_file():
             try:
                 self.set_icon_from_file(str(icon_path))
+                self.fone_mini_pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(icon_path), 15, 15, True)
             except Exception:
                 pass
 
@@ -403,6 +450,7 @@ class FoneWindow(Gtk.ApplicationWindow):
                     pass
 
             ctx = WebKit2.WebContext.new_with_website_data_manager(mgr)
+            ctx.set_favicon_database_directory(str(cache_dir() / "favicons"))
             cm = ctx.get_cookie_manager()
             cm.set_persistent_storage(
                 str(data_dir() / "cookies.sqlite"),
@@ -434,17 +482,17 @@ class FoneWindow(Gtk.ApplicationWindow):
         self._filter_store.save(FILTER_IDENTIFIER, raw, None, on_saved)
 
     def _build_ui(self) -> None:
-        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        self.add(root)
-
-        # ---- 1. DẢI TAB TRÊN CÙNG (tabs sát trái + nút + ngay sau tab cuối + RAM chip góc phải) ----
-        tabstrip = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
-        tabstrip.get_style_context().add_class("fone-tabstrip")
-        root.pack_start(tabstrip, False, False, 0)
+        # ---- 1. CSD HEADERBAR: Tích hợp dải tab + nút + + RAM chip (tuỳ chọn) + nút cửa sổ trên 1 hàng ----
+        header = Gtk.HeaderBar()
+        header.set_show_close_button(True)
+        header.set_has_subtitle(False)
+        header.get_style_context().add_class("fone-headerbar")
 
         tab_scroll = Gtk.ScrolledWindow()
+        tab_scroll.get_style_context().add_class("fone-tab-scroll")
         tab_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
         tab_scroll.set_overlay_scrolling(True)
+        tab_scroll.set_hexpand(True)
 
         self.tabs_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
         self.btn_add_tab = Gtk.Button()
@@ -456,33 +504,59 @@ class FoneWindow(Gtk.ApplicationWindow):
         self.tabs_box.pack_start(self.btn_add_tab, False, False, 0)
 
         tab_scroll.add(self.tabs_box)
-        tabstrip.pack_start(tab_scroll, True, True, 0)
+        header.pack_start(tab_scroll)
+        # Đặt custom_title trống để HeaderBar không chừa khoảng chữ tiêu đề ở giữa
+        header.set_custom_title(Gtk.Box())
 
         self.btn_ram = Gtk.Button(label="… MB")
         self.btn_ram.set_relief(Gtk.ReliefStyle.NONE)
+        self.btn_ram.set_no_show_all(True)
         self.btn_ram.get_style_context().add_class("fone-ram-chip")
         self.btn_ram.set_tooltip_text("RAM thực tế của Fone · Bấm để ngủ đông ngay mọi tab nền (Ctrl+Shift+H)")
         self.btn_ram.connect("clicked", lambda _b: self.hibernate_background_tabs(notify=True))
-        tabstrip.pack_end(self.btn_ram, False, False, 0)
+        header.pack_end(self.btn_ram)
 
-        # ---- 2. THANH ĐIỀU HƯỚNG & OMNIBOX TINH GỌN ----
-        tb = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        self.set_titlebar(header)
+        header.show_all()
+        self._sync_ram_badge_visibility()
+
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.add(root)
+
+        # ---- 2. THANH ĐIỀU HƯỚNG & OMNIBOX PILL CAO CẤP ----
+        tb = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=3)
         tb.get_style_context().add_class("fone-toolbar")
         root.pack_start(tb, False, False, 0)
 
         self.btn_back = self._make_sym_btn("go-previous-symbolic", "Quay lại (Alt+←)", lambda _b: self._go_back())
         self.btn_fwd = self._make_sym_btn("go-next-symbolic", "Đi tiếp (Alt+→)", lambda _b: self._go_forward())
         self.btn_reload = self._make_sym_btn("view-refresh-symbolic", "Tải lại / Dừng (Ctrl+R)", lambda _b: self._reload_or_stop())
+        self.btn_home = self._make_sym_btn(
+            "go-home-symbolic",
+            "Trang chủ Fone",
+            lambda _b: self._navigate_current(self.config.get("homepage", "fone://newtab")),
+        )
 
         tb.pack_start(self.btn_back, False, False, 0)
         tb.pack_start(self.btn_fwd, False, False, 0)
         tb.pack_start(self.btn_reload, False, False, 0)
+        tb.pack_start(self.btn_home, False, False, 0)
 
-        # Thanh địa chỉ căn gọn
+        # Omnibox pill: icon HTTPS/tìm kiếm + Entry trong suốt + nút sao Bookmark nằm gọn bên trong
+        self.omnibox_wrap = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        self.omnibox_wrap.get_style_context().add_class("fone-omnibox")
+
+        self.sec_icon = _sym_icon("system-search-symbolic", Gtk.IconSize.MENU)
+        self.sec_icon.get_style_context().add_class("fone-omni-icon")
+        self.omnibox_wrap.pack_start(self.sec_icon, False, False, 0)
+
         self.url_entry = Gtk.Entry()
-        self.url_entry.get_style_context().add_class("fone-url-entry")
+        self.url_entry.set_has_frame(False)
+        self.url_entry.get_style_context().add_class("fone-omni-entry")
         self.url_entry.set_placeholder_text("Tìm kiếm hoặc nhập địa chỉ web...")
         self.url_entry.connect("activate", self._on_url_activate)
+        self.url_entry.connect("focus-in-event", lambda _w, _e: (self.omnibox_wrap.get_style_context().add_class("focused"), False)[1])
+        self.url_entry.connect("focus-out-event", lambda _w, _e: (self.omnibox_wrap.get_style_context().remove_class("focused"), False)[1])
 
         self.url_store = Gtk.ListStore(str, str)
         completion = Gtk.EntryCompletion()
@@ -495,14 +569,22 @@ class FoneWindow(Gtk.ApplicationWindow):
         self.url_entry.set_completion(completion)
         self.refresh_url_completions()
 
-        tb.pack_start(self.url_entry, True, True, 8)
+        self.omnibox_wrap.pack_start(self.url_entry, True, True, 0)
 
-        self.btn_bookmark = self._make_sym_btn("non-starred-symbolic", "Đánh dấu trang (Ctrl+D)", lambda _b: self._toggle_bookmark())
+        self.btn_bookmark = Gtk.Button()
+        self.btn_bookmark.set_image(_sym_icon("non-starred-symbolic", Gtk.IconSize.MENU))
+        self.btn_bookmark.set_relief(Gtk.ReliefStyle.NONE)
+        self.btn_bookmark.get_style_context().add_class("fone-omni-star")
+        self.btn_bookmark.set_tooltip_text("Đánh dấu trang (Ctrl+D)")
+        self.btn_bookmark.connect("clicked", lambda _b: self._toggle_bookmark())
+        self.omnibox_wrap.pack_end(self.btn_bookmark, False, False, 0)
+
+        tb.pack_start(self.omnibox_wrap, True, True, 8)
+
         self.btn_shield = self._make_sym_btn("security-high-symbolic", "Tối ưu RAM & Chặn quảng cáo", self._show_shield_popover)
         self.btn_downloads = self._make_sym_btn("folder-download-symbolic", "Tệp đã tải", self._show_downloads_popover)
         self.btn_menu = self._make_sym_btn("open-menu-symbolic", "Menu Fone", self._show_main_menu)
 
-        tb.pack_start(self.btn_bookmark, False, False, 0)
         tb.pack_start(self.btn_shield, False, False, 0)
         tb.pack_start(self.btn_downloads, False, False, 0)
         tb.pack_start(self.btn_menu, False, False, 0)
@@ -808,6 +890,20 @@ class FoneWindow(Gtk.ApplicationWindow):
         )
         self.update_progress(tab.progress, tab.is_loading)
 
+        # Cập nhật biểu tượng bảo mật HTTPS / tìm kiếm đầu thanh địa chỉ
+        sec_sc = self.sec_icon.get_style_context()
+        sec_sc.remove_class("secure")
+        if is_internal_url(tab.url):
+            self.sec_icon.set_from_icon_name("system-search-symbolic", Gtk.IconSize.MENU)
+            self.sec_icon.set_tooltip_text("Tìm kiếm hoặc nhập địa chỉ web")
+        elif tab.url.startswith("https://"):
+            self.sec_icon.set_from_icon_name("channel-secure-symbolic", Gtk.IconSize.MENU)
+            sec_sc.add_class("secure")
+            self.sec_icon.set_tooltip_text("Kết nối an toàn (HTTPS)")
+        else:
+            self.sec_icon.set_from_icon_name("channel-insecure-symbolic", Gtk.IconSize.MENU)
+            self.sec_icon.set_tooltip_text("Kết nối chưa mã hóa (HTTP)")
+
         bm = (not is_internal_url(tab.url)) and self.storage.is_bookmarked(tab.url)
         self.btn_bookmark.set_image(_sym_icon("starred-symbolic" if bm else "non-starred-symbolic"))
         sc = self.btn_bookmark.get_style_context()
@@ -842,6 +938,7 @@ class FoneWindow(Gtk.ApplicationWindow):
             eco_mode=bool(self.config.get("eco_ram_mode", True)),
             hibernated_count=hib,
             ram_mb=self.last_ram_mb,
+            show_ram=bool(self.config.get("show_ram_badge", False)),
         )
 
     # ---- Trung tâm Tối ưu (Shield Popover) & Menu chính ----
@@ -891,6 +988,15 @@ class FoneWindow(Gtk.ApplicationWindow):
         sw_lite.connect("state-set", lambda _w, _s: (self._toggle_lite_current(), False)[1])
         row_lite.pack_end(sw_lite, False, False, 0)
         box.pack_start(row_lite, False, False, 0)
+
+        # Switch Tuỳ chọn hiển thị thanh RAM trên dải tab
+        row_ram = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        row_ram.pack_start(Gtk.Label(label="Hiển thị RAM trên thanh tab", xalign=0.0), True, True, 0)
+        sw_ram = Gtk.Switch()
+        sw_ram.set_active(bool(self.config.get("show_ram_badge", False)))
+        sw_ram.connect("state-set", lambda _w, state: (self._set_show_ram_badge(state), False)[1])
+        row_ram.pack_end(sw_ram, False, False, 0)
+        box.pack_start(row_ram, False, False, 0)
 
         btn_hib = Gtk.Button(label="Ngủ đông toàn bộ tab nền ngay")
         btn_hib.get_style_context().add_class("fone-pop-primary")
@@ -955,6 +1061,20 @@ class FoneWindow(Gtk.ApplicationWindow):
         if cur and cur.webview and not is_internal_url(cur.url):
             cur.webview.reload()
         self.show_floating_hint("Đã bật chặn quảng cáo gốc." if self.adblock_enabled else "Đã tắt chặn quảng cáo.")
+
+    def _sync_ram_badge_visibility(self) -> None:
+        if bool(self.config.get("show_ram_badge", False)):
+            self.btn_ram.show()
+        else:
+            self.btn_ram.hide()
+
+    def _set_show_ram_badge(self, enabled: bool) -> None:
+        self.config["show_ram_badge"] = bool(enabled)
+        save_config(self.config)
+        self._sync_ram_badge_visibility()
+        for t in self.tabs:
+            if is_internal_url(t.url) and not t.hibernated:
+                t.load_url("fone://newtab")
 
     def _toggle_lite_current(self) -> None:
         tab = self.current_tab()
@@ -1238,6 +1358,10 @@ class FoneWindow(Gtk.ApplicationWindow):
         chk_dark.set_active(bool(self.config.get("dark_mode", True)))
         area.pack_start(chk_dark, False, False, 0)
 
+        chk_ram = Gtk.CheckButton(label="Hiển thị thanh đo RAM trên dải tab")
+        chk_ram.set_active(bool(self.config.get("show_ram_badge", False)))
+        area.pack_start(chk_ram, False, False, 0)
+
         btn_upd = Gtk.Button(label=f"Kiểm tra cập nhật (hiện tại v{__version__})")
         btn_upd.connect("clicked", lambda _b: self._check_updates_interactive(dlg))
         area.pack_start(btn_upd, False, False, 4)
@@ -1252,6 +1376,7 @@ class FoneWindow(Gtk.ApplicationWindow):
             self.config["block_autoplay"] = chk_auto.get_active()
             self.config["restore_session"] = chk_sess.get_active()
             self.config["dark_mode"] = chk_dark.get_active()
+            self.config["show_ram_badge"] = chk_ram.get_active()
             save_config(self.config)
 
             sc = self.get_style_context()
@@ -1259,6 +1384,7 @@ class FoneWindow(Gtk.ApplicationWindow):
                 sc.add_class("fone-dark")
             else:
                 sc.remove_class("fone-dark")
+            self._sync_ram_badge_visibility()
 
             if self.config["eco_ram_mode"]:
                 self.web_context.set_cache_model(WebKit2.CacheModel.DOCUMENT_VIEWER)

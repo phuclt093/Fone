@@ -113,11 +113,22 @@ class TestAdBlockAndRamAndStartPage(unittest.TestCase):
             dark_mode=True,
             hibernated_count=2,
             ram_mb=92.4,
+            show_ram=True,
         )
         self.assertIn("<!doctype html>", html_doc)
         self.assertIn("Fone", html_doc)
         self.assertIn("92 MB", html_doc)
         self.assertIn("OffitPod", html_doc)
+
+        html_no_ram = render_newtab_html(
+            quick_links=[{"title": "GitHub", "url": "https://github.com"}],
+            bookmarks=[],
+            dark_mode=True,
+            hibernated_count=0,
+            ram_mb=92.4,
+            show_ram=False,
+        )
+        self.assertNotIn("92 MB", html_no_ram)
 
     def test_updater_semver_and_fallback(self) -> None:
         self.assertEqual(updater.compare_versions("0.2.0", "0.1.0"), 1)

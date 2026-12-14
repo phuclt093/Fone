@@ -37,6 +37,7 @@ def render_newtab_html(
     eco_mode: bool = True,
     hibernated_count: int = 0,
     ram_mb: float = 0.0,
+    show_ram: bool = False,
 ) -> str:
     engine_name, engine_tpl = SEARCH_ENGINES.get(search_engine, SEARCH_ENGINES["google"])
     if dark_mode:
@@ -92,6 +93,7 @@ def render_newtab_html(
     ram_label = f"{ram_mb:.0f} MB" if ram_mb > 0 else "Tối ưu"
     ad_label = "Bật" if adblock_on else "Tắt"
     eco_label = "Eco RAM" if eco_mode else "Tiêu chuẩn"
+    ram_meta = f'<span><i class="dot"></i>RAM <b>{ram_label}</b></span>' if show_ram else '<span><i class="dot"></i>Nhân <b>WebKit</b></span>'
 
     return f"""<!doctype html>
 <html lang="vi">
@@ -188,7 +190,7 @@ def render_newtab_html(
     </form>
 
     <div class="meta-line">
-      <span><i class="dot"></i>RAM <b>{ram_label}</b></span>
+      {ram_meta}
       <span>Chặn quảng cáo <b>{ad_label}</b></span>
       <span>Chế độ <b>{eco_label}</b></span>
       <span>Ngủ đông <b>{hibernated_count} tab</b></span>

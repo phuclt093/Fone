@@ -1,39 +1,79 @@
-/* Fone Browser — Obsidian & Warm Alabaster + Signature Coral-Ember UI (GTK3) */
+/* Fone Browser — Modern CSD Chrome-grade Obsidian & Warm Alabaster + Coral-Ember (GTK3) */
 
 window.fone-window {
-  background-color: #f5f4f0;
+  background-color: #f4f3ef;
   color: #16181f;
+  font-family: "Noto Sans", "Ubuntu", "Cantarell", "Inter", sans-serif;
 }
 
 window.fone-window.fone-dark {
-  background-color: #111318;
+  background-color: #11131a;
   color: #f1f5f9;
 }
 
-/* ---------- 1. DẢI TAB TRÊN CÙNG (phong cách hiện đại: gọn, bo mềm, không bừa) ---------- */
-.fone-tabstrip {
-  padding: 6px 8px 0 8px;
-  background-color: #eae8e2;
-  border-bottom: 1px solid #dbd8d0;
+/* ---------- 1. CSD HEADERBAR + DẢI TAB TÍCH HỢP (1 hàng duy nhất, nối liền toolbar) ---------- */
+headerbar.fone-headerbar {
+  min-height: 40px;
+  padding: 5px 8px 0 8px;
+  background-color: #e6e4de;
+  background-image: none;
+  border-bottom: 1px solid #d5d2ca;
+  box-shadow: none;
 }
 
-.fone-dark .fone-tabstrip {
-  background-color: #0b0d12;
-  border-bottom-color: #1d212d;
+.fone-dark headerbar.fone-headerbar {
+  background-color: #0b0d13;
+  border-bottom-color: #1d2230;
 }
 
-.fone-private .fone-tabstrip {
-  background-color: #1b1530;
-  border-bottom-color: #322758;
+.fone-private headerbar.fone-headerbar {
+  background-color: #1a142f;
+  border-bottom-color: #312556;
+}
+
+headerbar.fone-headerbar button.titlebutton {
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0;
+  margin: 0 2px 5px 2px;
+  border-radius: 999px;
+  background: transparent;
+  background-image: none;
+  border: none;
+  box-shadow: none;
+  color: #4b5060;
+}
+
+headerbar.fone-headerbar button.titlebutton:hover {
+  background-color: rgba(15, 23, 42, 0.08);
+}
+
+.fone-dark headerbar.fone-headerbar button.titlebutton {
+  color: #9aa3b8;
+}
+
+.fone-dark headerbar.fone-headerbar button.titlebutton:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+}
+
+headerbar.fone-headerbar button.titlebutton.close:hover {
+  background-color: #e5484d;
+  color: #ffffff;
+}
+
+.fone-tab-scroll {
+  background: transparent;
 }
 
 .fone-tab-item {
-  padding: 0 6px 0 11px;
-  margin: 0 2px 5px 0;
-  min-height: 30px;
-  border-radius: 9px;
+  padding: 0 8px 0 11px;
+  margin: 0 2px 0 0;
+  min-height: 34px;
+  border-radius: 10px 10px 0 0;
   background-color: transparent;
   border: 1px solid transparent;
+  border-bottom: none;
   transition: background-color 120ms ease;
 }
 
@@ -45,62 +85,79 @@ window.fone-window.fone-dark {
   background-color: rgba(255, 255, 255, 0.06);
 }
 
+/* Tab đang chọn: nổi lên và nối liền mạch cùng màu với thanh địa chỉ bên dưới */
 .fone-tab-item.active {
   background-color: #ffffff;
-  border-color: #dedbd3;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+  border-color: #d5d2ca;
+  box-shadow: inset 0 2px 0 #e8482c;
 }
 
 .fone-dark .fone-tab-item.active {
-  background-color: #1a1e28;
-  border-color: #2c3242;
+  background-color: #171b24;
+  border-color: #272d3d;
   box-shadow: inset 0 2px 0 #ff5a36;
 }
 
+.fone-private .fone-tab-item.active {
+  background-color: #231c3d;
+  border-color: #3f326e;
+  box-shadow: inset 0 2px 0 #a78bfa;
+}
+
+.fone-tab-favicon {
+  margin-right: 4px;
+  opacity: 0.92;
+}
+
 .fone-tab-title {
-  color: #4b505f;
+  color: #525868;
   font-size: 12.5px;
   font-weight: 500;
 }
 
 .fone-tab-item.active .fone-tab-title {
   color: #111318;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .fone-dark .fone-tab-title {
-  color: #8c95a8;
+  color: #8c96ac;
 }
 
 .fone-dark .fone-tab-item.active .fone-tab-title {
-  color: #f8fafc;
+  color: #f4f7fb;
 }
 
 .fone-tab-item.hibernated .fone-tab-title {
-  opacity: 0.56;
+  opacity: 0.54;
   font-style: italic;
+}
+
+.fone-tab-item.hibernated .fone-tab-favicon {
+  opacity: 0.45;
 }
 
 .fone-tab-dot {
   color: #ff5a36;
-  font-size: 9px;
-  margin-right: 4px;
+  font-size: 8px;
+  margin-right: 3px;
 }
 
 .fone-tab-close {
   min-width: 20px;
   min-height: 20px;
   padding: 0;
-  border-radius: 6px;
+  margin-left: 4px;
+  border-radius: 999px;
   border: none;
   background: transparent;
   background-image: none;
   box-shadow: none;
-  color: #6b7280;
+  color: #7c8394;
 }
 
 .fone-tab-close image {
-  color: #6b7280;
+  color: #7c8394;
 }
 
 .fone-tab-close:hover {
@@ -116,17 +173,17 @@ window.fone-window.fone-dark {
   min-width: 28px;
   min-height: 28px;
   padding: 0;
-  margin: 0 4px 5px 2px;
-  border-radius: 8px;
-  border: 1px solid transparent;
+  margin: 2px 4px 5px 3px;
+  border-radius: 999px;
+  border: none;
   background: transparent;
   background-image: none;
   box-shadow: none;
-  color: #374151;
+  color: #3f4554;
 }
 
 .fone-add-tab-btn image {
-  color: #374151;
+  color: #3f4554;
 }
 
 .fone-add-tab-btn:hover {
@@ -140,23 +197,23 @@ window.fone-window.fone-dark {
 
 .fone-dark .fone-add-tab-btn,
 .fone-dark .fone-add-tab-btn image {
-  color: #cbd5e1;
+  color: #c2cadb;
 }
 
 .fone-dark .fone-add-tab-btn:hover,
 .fone-dark .fone-add-tab-btn:hover image {
-  background-color: rgba(255, 90, 54, 0.2);
-  color: #ff7a52;
+  background-color: rgba(255, 90, 54, 0.22);
+  color: #ff7c57;
 }
 
-/* Viên RAM siêu tinh gọn nằm ở góc phải dải tab */
+/* Chip RAM tuỳ chọn (mặc định ẩn, bật/tắt 1 chạm trong 🛡 hoặc Cài đặt) */
 .fone-ram-chip {
   min-height: 24px;
   padding: 1px 10px;
-  margin: 0 2px 5px 8px;
+  margin: 2px 6px 5px 4px;
   border-radius: 999px;
-  border: 1px solid #d5d2ca;
-  background-color: rgba(255, 255, 255, 0.72);
+  border: 1px solid #d2cfc7;
+  background-color: rgba(255, 255, 255, 0.78);
   background-image: none;
   box-shadow: none;
   font-size: 11px;
@@ -178,32 +235,32 @@ window.fone-window.fone-dark {
 }
 
 .fone-dark .fone-ram-chip {
-  background-color: #161922;
-  border-color: #262b38;
-  color: #9ca3af;
+  background-color: #161a24;
+  border-color: #262c3c;
+  color: #9ba5ba;
 }
 
 .fone-dark .fone-ram-chip label {
-  color: #9ca3af;
+  color: #9ba5ba;
 }
 
-.fone-ram-ok label { color: #16a34a; }
+.fone-ram-ok label { color: #15803d; }
 .fone-dark .fone-ram-ok label { color: #4ade80; }
 .fone-ram-warn label { color: #d97706; }
 .fone-dark .fone-ram-warn label { color: #fbbf24; }
 .fone-ram-high label { color: #e11d48; }
 .fone-dark .fone-ram-high label { color: #fb7185; }
 
-/* ---------- 2. THANH ĐIỀU HƯỚNG & OMNIBOX GỌN SẠCH ---------- */
+/* ---------- 2. THANH ĐIỀU HƯỚNG & OMNIBOX PILL CAO CẤP ---------- */
 .fone-toolbar {
-  padding: 6px 10px;
+  padding: 6px 10px 7px 10px;
   background-color: #ffffff;
-  border-bottom: 1px solid #e5e2dc;
+  border-bottom: 1px solid #e3e0d9;
 }
 
 .fone-dark .fone-toolbar {
-  background-color: #161922;
-  border-bottom-color: #232836;
+  background-color: #171b24;
+  border-bottom-color: #242a39;
 }
 
 .fone-private .fone-toolbar {
@@ -213,19 +270,19 @@ window.fone-window.fone-dark {
 
 .fone-icon-btn {
   min-width: 32px;
-  min-height: 30px;
+  min-height: 32px;
   padding: 0 6px;
-  border-radius: 8px;
+  border-radius: 999px;
   border: 1px solid transparent;
   background: transparent;
   background-image: none;
   box-shadow: none;
-  color: #2d313d;
+  color: #2d323e;
 }
 
 .fone-icon-btn image,
 .fone-icon-btn label {
-  color: #2d313d;
+  color: #2d323e;
 }
 
 .fone-icon-btn:disabled,
@@ -240,11 +297,11 @@ window.fone-window.fone-dark {
 .fone-dark .fone-icon-btn,
 .fone-dark .fone-icon-btn image,
 .fone-dark .fone-icon-btn label {
-  color: #d6dbe6;
+  color: #d6dce8;
 }
 
 .fone-dark .fone-icon-btn:hover {
-  background-color: rgba(255, 255, 255, 0.08);
+  background-color: rgba(255, 255, 255, 0.09);
 }
 
 .fone-icon-btn.accent-on,
@@ -253,36 +310,111 @@ window.fone-window.fone-dark {
 }
 
 .fone-icon-btn.accent-on {
-  background-color: rgba(255, 90, 54, 0.12);
+  background-color: rgba(255, 90, 54, 0.13);
 }
 
-.fone-url-entry {
-  min-height: 32px;
-  padding: 0 14px;
-  border-radius: 10px;
-  border: 1px solid #e2dfd8;
-  background-color: #f3f2ee;
+/* Khung Omnibox pill chứa ổ khóa HTTPS + Entry không viền + Sao bookmark bên trong */
+.fone-omnibox {
+  min-height: 34px;
+  padding: 0 5px 0 12px;
+  border-radius: 17px;
+  border: 1px solid #dfdcd5;
+  background-color: #f1f0ec;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.fone-omnibox:hover {
+  background-color: #ebe9e4;
+  border-color: #d2cec5;
+}
+
+.fone-omnibox.focused {
+  border-color: #e8482c;
+  background-color: #ffffff;
+  box-shadow: 0 0 0 2px rgba(232, 72, 44, 0.16);
+}
+
+.fone-dark .fone-omnibox {
+  background-color: #0e1118;
+  border-color: #272d3d;
+}
+
+.fone-dark .fone-omnibox:hover {
+  background-color: #11151e;
+  border-color: #323a4f;
+}
+
+.fone-dark .fone-omnibox.focused {
+  border-color: #ff5a36;
+  background-color: #0b0d13;
+  box-shadow: 0 0 0 2px rgba(255, 90, 54, 0.22);
+}
+
+.fone-omni-icon {
+  color: #6b7280;
+  margin-right: 4px;
+}
+
+.fone-omni-icon.secure {
+  color: #16a34a;
+}
+
+.fone-dark .fone-omni-icon {
+  color: #7d879e;
+}
+
+.fone-dark .fone-omni-icon.secure {
+  color: #4ade80;
+}
+
+.fone-omni-entry {
+  background: transparent;
+  background-image: none;
+  border: none;
+  box-shadow: none;
+  padding: 0 6px;
+  min-height: 30px;
   color: #16181f;
-  font-size: 13px;
+  font-size: 13.5px;
   caret-color: #ff5a36;
 }
 
-.fone-url-entry:focus {
-  border-color: #ff5a36;
-  background-color: #ffffff;
-  box-shadow: 0 0 0 2px rgba(255, 90, 54, 0.18);
-}
-
-.fone-dark .fone-url-entry {
-  background-color: #0e1016;
-  border-color: #262b38;
+.fone-dark .fone-omni-entry {
   color: #f1f5f9;
 }
 
-.fone-dark .fone-url-entry:focus {
-  border-color: #ff5a36;
-  background-color: #0c0e14;
-  box-shadow: 0 0 0 2px rgba(255, 90, 54, 0.22);
+.fone-omni-star {
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  background-image: none;
+  box-shadow: none;
+  color: #6b7280;
+}
+
+.fone-omni-star image {
+  color: #6b7280;
+}
+
+.fone-omni-star:hover {
+  background-color: rgba(15, 23, 42, 0.07);
+}
+
+.fone-dark .fone-omni-star,
+.fone-dark .fone-omni-star image {
+  color: #8d97ad;
+}
+
+.fone-dark .fone-omni-star:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+.fone-omni-star.accent-on,
+.fone-omni-star.accent-on image {
+  color: #ff5a36;
 }
 
 /* ---------- 3. TIẾN TRÌNH TẢI, FLOATING TOAST & FIND BAR ---------- */
@@ -303,18 +435,18 @@ window.fone-window.fone-dark {
 }
 
 .fone-hover-pill {
-  padding: 4px 10px;
+  padding: 4px 11px;
   margin: 0 0 8px 8px;
   border-radius: 8px;
-  background-color: rgba(17, 19, 24, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background-color: rgba(17, 19, 26, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   color: #e5e7eb;
   font-size: 11.5px;
 }
 
 .fone-findbar {
   padding: 6px 12px;
-  background-color: #f3f2ee;
+  background-color: #f1f0ec;
   border-top: 1px solid #dedbd3;
   color: #16181f;
 }
@@ -325,13 +457,13 @@ window.fone-window.fone-dark {
 
 .fone-dark .fone-findbar,
 .fone-dark .fone-findbar label {
-  background-color: #161922;
-  border-top-color: #232836;
+  background-color: #171b24;
+  border-top-color: #242a39;
   color: #e5e7eb;
 }
 
 .fone-hibernated-box {
-  background-color: #f5f4f0;
+  background-color: #f4f3ef;
 }
 
 .fone-hibernated-box label {
@@ -339,17 +471,40 @@ window.fone-window.fone-dark {
 }
 
 .fone-dark .fone-hibernated-box {
-  background-color: #111318;
+  background-color: #11131a;
 }
 
 .fone-dark .fone-hibernated-box label {
   color: #8e96a8;
 }
 
-/* Popover tinh gọn */
+/* Popover tinh gọn — đồng bộ màu Sáng / Tối bất kể theme hệ thống */
+popover.background {
+  background-color: #ffffff;
+  color: #16181f;
+  border: 1px solid #dbd8d0;
+  border-radius: 14px;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16);
+}
+
+popover.background label {
+  color: #1f2430;
+}
+
+.fone-dark popover.background {
+  background-color: #181c26;
+  color: #f1f5f9;
+  border-color: #2b3244;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+}
+
+.fone-dark popover.background label {
+  color: #e5eaf4;
+}
+
 .fone-pop-title {
   font-weight: 700;
-  font-size: 13px;
+  font-size: 13.5px;
 }
 
 .fone-pop-sub {
@@ -358,7 +513,7 @@ window.fone-window.fone-dark {
 }
 
 .fone-pop-btn {
-  padding: 6px 10px;
+  padding: 7px 10px;
   border-radius: 8px;
   border: none;
   background: transparent;
@@ -367,11 +522,11 @@ window.fone-window.fone-dark {
 }
 
 .fone-pop-btn:hover {
-  background-color: rgba(255, 90, 54, 0.12);
+  background-color: rgba(255, 90, 54, 0.13);
 }
 
 .fone-pop-primary {
-  padding: 7px 12px;
+  padding: 8px 12px;
   border-radius: 9px;
   border: none;
   background-image: linear-gradient(135deg, #ff3b5c, #ff6b35);
