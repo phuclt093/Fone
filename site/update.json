@@ -1,21 +1,21 @@
 {
-  "version": "0.1.10",
-  "tag_name": "v0.1.10",
-  "html_url": "https://github.com/phuclt093/Fone/releases/tag/v0.1.10",
-  "notes": "Tinh chỉnh hoàn thiện giao diện: đẩy icon tiêu đề tab vào gọn đều, bỏ hẳn viền thô và bóng vuông ở Menu (☰), sửa lỗi tương phản dropdown chọn công cụ tìm kiếm trong Cài đặt và tăng độ rõ chữ cho tab nền / tab ngủ đông.",
-  "published_at": "2026-12-14T08:05:00Z",
+  "version": "0.1.11",
+  "tag_name": "v0.1.11",
+  "html_url": "https://github.com/phuclt093/Fone/releases/tag/v0.1.11",
+  "notes": "Bổ sung đầy đủ Kéo & Thả (kéo URL/ổ khóa/link/tab thả vào thanh Dấu trang để tự tạo bookmark, kéo sắp xếp lại thứ tự Tab & Bookmark, kéo link vào thanh tab/địa chỉ) và bộ Menu chuột phải tiếng Việt chuẩn Firefox cho trang web, thanh dấu trang, thanh địa chỉ (Dán và đi tới) và sidebar.",
+  "published_at": "2026-12-14T08:17:00Z",
   "assets": [
     {
-      "name": "Fone-Setup-0.1.10.exe",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.10/Fone-Setup-0.1.10.exe"
+      "name": "Fone-Setup-0.1.11.exe",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.11/Fone-Setup-0.1.11.exe"
     },
     {
-      "name": "Fone-Portable-0.1.10-win64.zip",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.10/Fone-Portable-0.1.10-win64.zip"
+      "name": "Fone-Portable-0.1.11-win64.zip",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.11/Fone-Portable-0.1.11-win64.zip"
     },
     {
-      "name": "fone_0.1.10_amd64.deb",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.10/fone_0.1.10_amd64.deb"
+      "name": "fone_0.1.11_amd64.deb",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.11/fone_0.1.11_amd64.deb"
     }
   ]
 }

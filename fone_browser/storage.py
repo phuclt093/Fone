@@ -38,7 +38,8 @@ class BrowserStorage:
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 url TEXT NOT NULL UNIQUE,
                 title TEXT NOT NULL DEFAULT '',
-                created_at REAL NOT NULL
+                created_at REAL NOT NULL,
+                position INTEGER NOT NULL DEFAULT 0
             );
 
             CREATE TABLE IF NOT EXISTS session_tabs (
@@ -49,6 +50,13 @@ class BrowserStorage:
             );
             """
         )
+        # Tự động nâng cấp bảng bookmarks cũ chưa có cột position
+        cols = {r[1] for r in cur.execute("PRAGMA table_info(bookmarks)").fetchall()}
+        if "position" not in cols:
+            cur.execute("ALTER TABLE bookmarks ADD COLUMN position INTEGER NOT NULL DEFAULT 0")
+            rows = cur.execute("SELECT id FROM bookmarks ORDER BY created_at DESC").fetchall()
+            for idx, r in enumerate(rows):
+                cur.execute("UPDATE bookmarks SET position = ? WHERE id = ?", (idx, r[0]))
         self._conn.commit()
 
     def record_visit(self, url: str, title: str = "") -> None:
@@ -100,29 +108,80 @@ class BrowserStorage:
         self._conn.execute("DELETE FROM history")
         self._conn.commit()
 
+    def delete_history_item(self, url: str) -> None:
+        if not url:
+            return
+        self._conn.execute("DELETE FROM history WHERE url = ?", (url,))
+        self._conn.commit()
+
     def is_bookmarked(self, url: str) -> bool:
         if not url:
             return False
         row = self._conn.execute("SELECT 1 FROM bookmarks WHERE url = ?", (url,)).fetchone()
         return row is not None
 
-    def toggle_bookmark(self, url: str, title: str = "") -> bool:
-        if not url or url.startswith("fone://"):
+    def add_bookmark(self, url: str, title: str = "") -> bool:
+        """Thêm mới (hoặc cập nhật tên nếu đã có) dấu trang — dùng cho Drag & Drop và thêm thủ công."""
+        clean_url = (url or "").strip()
+        if not clean_url or clean_url.startswith("fone://"):
             return False
-        if self.is_bookmarked(url):
-            self._conn.execute("DELETE FROM bookmarks WHERE url = ?", (url,))
-            self._conn.commit()
+        clean_title = (title or clean_url).strip()[:160]
+        if self.is_bookmarked(clean_url):
+            if title:
+                self._conn.execute("UPDATE bookmarks SET title = ? WHERE url = ?", (clean_title, clean_url))
+                self._conn.commit()
             return False
+        row = self._conn.execute("SELECT COALESCE(MAX(position), -1) FROM bookmarks").fetchone()
+        next_pos = int(row[0]) + 1 if row else 0
         self._conn.execute(
-            "INSERT OR REPLACE INTO bookmarks (url, title, created_at) VALUES (?, ?, ?)",
-            (url, (title or url).strip()[:160], time.time()),
+            "INSERT OR REPLACE INTO bookmarks (url, title, created_at, position) VALUES (?, ?, ?, ?)",
+            (clean_url, clean_title, time.time(), next_pos),
         )
         self._conn.commit()
         return True
 
+    def remove_bookmark(self, url: str) -> bool:
+        if not url:
+            return False
+        cur = self._conn.execute("DELETE FROM bookmarks WHERE url = ?", (url,))
+        self._conn.commit()
+        return cur.rowcount > 0
+
+    def update_bookmark(self, old_url: str, new_title: str, new_url: str) -> bool:
+        clean_old = (old_url or "").strip()
+        clean_new = (new_url or "").strip()
+        if not clean_old or not clean_new or clean_new.startswith("fone://"):
+            return False
+        clean_title = (new_title or clean_new).strip()[:160]
+        if clean_new != clean_old and self.is_bookmarked(clean_new):
+            self._conn.execute("DELETE FROM bookmarks WHERE url = ?", (clean_old,))
+            self._conn.execute("UPDATE bookmarks SET title = ? WHERE url = ?", (clean_title, clean_new))
+        else:
+            self._conn.execute(
+                "UPDATE bookmarks SET title = ?, url = ? WHERE url = ?",
+                (clean_title, clean_new, clean_old),
+            )
+        self._conn.commit()
+        return True
+
+    def reorder_bookmarks(self, ordered_urls: List[str]) -> None:
+        cur = self._conn.cursor()
+        for idx, u in enumerate(ordered_urls):
+            cur.execute("UPDATE bookmarks SET position = ? WHERE url = ?", (idx, u))
+        self._conn.commit()
+
+    def toggle_bookmark(self, url: str, title: str = "") -> bool:
+        if not url or url.startswith("fone://"):
+            return False
+        if self.is_bookmarked(url):
+            self.remove_bookmark(url)
+            return False
+        self.add_bookmark(url, title)
+        return True
+
     def list_bookmarks(self, limit: int = 50) -> List[Dict]:
         rows = self._conn.execute(
-            "SELECT url, title, created_at FROM bookmarks ORDER BY created_at DESC LIMIT ?",
+            "SELECT url, title, created_at, position FROM bookmarks ORDER BY position ASC, created_at DESC LIMIT ?",
             (limit,),
         ).fetchall()
         return [dict(r) for r in rows]

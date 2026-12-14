@@ -73,6 +73,16 @@ class TestStorageAndConfig(unittest.TestCase):
                 self.assertFalse(st.is_bookmarked("https://github.com"))
                 self.assertTrue(st.toggle_bookmark("https://github.com", "GitHub"))
                 self.assertTrue(st.is_bookmarked("https://github.com"))
+                self.assertTrue(st.add_bookmark("https://youtube.com", "YouTube"))
+                self.assertFalse(st.add_bookmark("https://youtube.com", "YouTube VN"))
+                self.assertTrue(st.update_bookmark("https://youtube.com", "YT", "https://www.youtube.com"))
+                st.reorder_bookmarks(["https://www.youtube.com", "https://github.com"])
+                bms = st.list_bookmarks(10)
+                self.assertEqual([b["url"] for b in bms], ["https://www.youtube.com", "https://github.com"])
+                self.assertEqual(bms[0]["title"], "YT")
+                st.delete_history_item("https://github.com")
+                self.assertEqual(len(st.recent_history(10)), 0)
+                st.record_visit("https://github.com", "GitHub Home")
 
                 sugg = st.search_suggestions("git")
                 self.assertEqual(len(sugg), 1)
@@ -139,6 +149,21 @@ class TestAdBlockAndRamAndStartPage(unittest.TestCase):
         self.assertIn("Cài đặt Fone", doc)
         self.assertIn("foneSettings", doc)
         self.assertIn("140 MB", doc)
+
+    def test_dnd_url_payload_parser(self) -> None:
+        from fone_browser.app import _DND_MOZ_URL, _DND_TEXT, _DND_URI_LIST, parse_dropped_url_payload
+
+        moz = "https://github.com/phuclt093\nGitHub Profile".encode("utf-16-le")
+        u, t = parse_dropped_url_payload(_DND_MOZ_URL, moz, None, None)
+        self.assertEqual(u, "https://github.com/phuclt093")
+        self.assertEqual(t, "GitHub Profile")
+
+        u2, t2 = parse_dropped_url_payload(_DND_URI_LIST, b"", None, ["https://keypod.pages.dev"])
+        self.assertEqual(u2, "https://keypod.pages.dev")
+        self.assertEqual(t2, "")
+
+        u3, _ = parse_dropped_url_payload(_DND_TEXT, b"", "offitpod.pages.dev", None)
+        self.assertEqual(u3, "https://offitpod.pages.dev")
 
     def test_updater_semver_and_fallback(self) -> None:
         self.assertEqual(updater.compare_versions("0.2.0", "0.1.0"), 1)

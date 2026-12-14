@@ -137,6 +137,11 @@ headerbar.fone-headerbar button.titlebutton.close:hover image {
   box-shadow: 0 1px 2px rgba(21, 20, 26, 0.12);
 }
 
+.fone-tab-item.drop-hover {
+  box-shadow: inset 2px 0 0 #ff6b4a;
+  background-color: rgba(255, 107, 74, 0.12);
+}
+
 .fone-dark .fone-tab-item.active {
   background-color: #42414d;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
@@ -405,6 +410,11 @@ headerbar.fone-headerbar button.titlebutton.close:hover image {
   background-color: #1c1b22;
 }
 
+.fone-omnibox.drop-hover {
+  border-color: #ff6b4a;
+  background-color: rgba(255, 107, 74, 0.12);
+}
+
 .fone-omni-inline-btn {
   min-width: 24px;
   min-height: 24px;
@@ -518,6 +528,17 @@ headerbar.fone-headerbar button.titlebutton.close:hover image {
   padding: 1px 8px 4px 8px;
   min-height: 26px;
   background: transparent;
+}
+
+.fone-bm-bar.drop-hover {
+  background-color: rgba(255, 107, 74, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(255, 107, 74, 0.55);
+  border-radius: 5px;
+}
+
+.fone-bm-item.drop-hover {
+  box-shadow: inset 2px 0 0 #ff6b4a;
+  background-color: rgba(255, 107, 74, 0.14);
 }
 
 .fone-bm-item {

@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import Dict, List, Optional, Set
+from typing import Dict, List, Optional, Set, Tuple
 from urllib.parse import unquote, urlparse
 
 import gi
@@ -70,6 +70,63 @@ def _system_total_ram_mb() -> int:
     return 8192
 
 
+# ---- Hằng số & bộ tách URL cho Kéo-Thả (Drag & Drop) ----
+_DND_TAB = 1
+_DND_BOOKMARK = 2
+_DND_MOZ_URL = 3
+_DND_URI_LIST = 4
+_DND_TEXT = 5
+
+_TE_TAB = Gtk.TargetEntry.new("application/x-fone-tab", Gtk.TargetFlags.SAME_APP, _DND_TAB)
+_TE_BM = Gtk.TargetEntry.new("application/x-fone-bookmark", Gtk.TargetFlags.SAME_APP, _DND_BOOKMARK)
+_TE_MOZ = Gtk.TargetEntry.new("text/x-moz-url", 0, _DND_MOZ_URL)
+_TE_URI = Gtk.TargetEntry.new("text/uri-list", 0, _DND_URI_LIST)
+_TE_UTF8 = Gtk.TargetEntry.new("UTF8_STRING", 0, _DND_TEXT)
+_TE_TXT = Gtk.TargetEntry.new("text/plain", 0, _DND_TEXT)
+
+_URL_DRAG_SRC_TARGETS = [_TE_MOZ, _TE_URI, _TE_UTF8, _TE_TXT]
+_TAB_DRAG_SRC_TARGETS = [_TE_TAB, _TE_MOZ, _TE_URI, _TE_UTF8, _TE_TXT]
+_BM_DRAG_SRC_TARGETS = [_TE_BM, _TE_MOZ, _TE_URI, _TE_UTF8, _TE_TXT]
+
+_BM_DROP_TARGETS = [_TE_BM, _TE_TAB, _TE_MOZ, _TE_URI, _TE_UTF8, _TE_TXT]
+_TAB_DROP_TARGETS = [_TE_TAB, _TE_BM, _TE_MOZ, _TE_URI, _TE_UTF8, _TE_TXT]
+_URL_DROP_TARGETS = [_TE_BM, _TE_MOZ, _TE_URI, _TE_UTF8, _TE_TXT]
+
+
+def parse_dropped_url_payload(info: int, raw_bytes: bytes, text: Optional[str], uris: Optional[List[str]]) -> Tuple[str, str]:
+    """Tách (url, title) từ dữ liệu Drag & Drop của GTK / WebKit / Firefox / trình duyệt ngoài."""
+    if info == _DND_MOZ_URL and raw_bytes:
+        for enc in ("utf-16-le", "utf-8"):
+            try:
+                decoded = raw_bytes.decode(enc, errors="ignore").replace("\x00", "").strip()
+                lines = [ln.strip() for ln in decoded.splitlines() if ln.strip()]
+                if lines and lines[0].startswith(("http://", "https://", "file://")):
+                    url = lines[0]
+                    title = lines[1] if len(lines) > 1 else ""
+                    return url, title
+            except Exception:
+                pass
+
+    if uris:
+        for u in uris:
+            u = (u or "").strip()
+            if u.startswith(("http://", "https://", "file://")):
+                return u, ""
+
+    if text:
+        lines = [ln.strip() for ln in text.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+        if lines:
+            first = lines[0]
+            title = lines[1] if len(lines) > 1 and not lines[1].startswith(("http://", "https://")) else ""
+            if first.startswith(("http://", "https://", "file://")):
+                return first, title
+            norm = normalize_input(first)
+            if norm.startswith(("http://", "https://")) and "search?q=" not in norm and "?q=" not in norm:
+                return norm, title
+
+    return "", ""
+
+
 class BrowserTab:
     """Một tab trong Fone — hỗ trợ ngủ đông (giải phóng hoàn toàn WebView khỏi RAM) & đánh thức tức thì."""
 
@@ -108,6 +165,22 @@ class BrowserTab:
         self.tab_widget.set_size_request(210, 32)
         self.tab_widget.get_style_context().add_class("fone-tab-item")
         self.tab_widget.connect("button-press-event", self._on_tab_press)
+
+        # Kéo thả Tab: sắp xếp lại thứ tự tab hoặc kéo thẳng xuống thanh Dấu trang để ghim bookmark
+        self.tab_widget.drag_source_set(
+            Gdk.ModifierType.BUTTON1_MASK,
+            _TAB_DRAG_SRC_TARGETS,
+            Gdk.DragAction.MOVE | Gdk.DragAction.COPY,
+        )
+        self.tab_widget.connect("drag-data-get", self._on_tab_drag_data_get)
+        self.tab_widget.drag_dest_set(
+            Gtk.DestDefaults.ALL,
+            _TAB_DROP_TARGETS,
+            Gdk.DragAction.MOVE | Gdk.DragAction.COPY,
+        )
+        self.tab_widget.connect("drag-motion", self._on_tab_drag_motion)
+        self.tab_widget.connect("drag-leave", self._on_tab_drag_leave)
+        self.tab_widget.connect("drag-data-received", self._on_tab_drag_data_received)
 
         inner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         inner.set_margin_start(10)
@@ -160,11 +233,45 @@ class BrowserTab:
             return True
         if event.button == 1:
             self.window.select_tab(self)
-            return True
+            # Trả False để GTK tiếp tục nhận diện thao tác kéo thả (Drag & Drop) trên tab
+            return False
         if event.button == 3:
             self.window._show_tab_context_menu(self, event)
             return True
         return False
+
+    def _on_tab_drag_data_get(self, _w, _ctx, selection: Gtk.SelectionData, info: int, _time: int) -> None:
+        if info == _DND_TAB:
+            selection.set(selection.get_target(), 8, self.tab_id.encode("utf-8"))
+        elif info == _DND_MOZ_URL:
+            payload = f"{self.url}\n{self.title}".encode("utf-16-le")
+            selection.set(selection.get_target(), 8, payload)
+        elif info == _DND_URI_LIST:
+            selection.set_uris([self.url])
+        else:
+            selection.set_text(self.url, -1)
+
+    def _on_tab_drag_motion(self, widget: Gtk.Widget, _ctx, _x: int, _y: int, _time: int) -> bool:
+        widget.get_style_context().add_class("drop-hover")
+        return True
+
+    def _on_tab_drag_leave(self, widget: Gtk.Widget, _ctx, _time: int) -> None:
+        widget.get_style_context().remove_class("drop-hover")
+
+    def _on_tab_drag_data_received(
+        self, widget: Gtk.Widget, _ctx, _x: int, _y: int, selection: Gtk.SelectionData, info: int, _time: int
+    ) -> None:
+        widget.get_style_context().remove_class("drop-hover")
+        if info == _DND_TAB:
+            raw = selection.get_data() or b""
+            src_id = raw.decode("utf-8", errors="ignore").strip()
+            src_tab = self.window.find_tab_by_id(src_id)
+            if src_tab is not None and src_tab is not self:
+                self.window.reorder_tab(src_tab, self)
+            return
+        url, title = self.window._extract_drop_url_title(selection, info)
+        if url:
+            self.window.open_tab(url, title=title or display_host(url), switch=True)
 
     def set_pinned(self, pinned: bool) -> None:
         self.pinned = bool(pinned)
@@ -211,6 +318,7 @@ class BrowserTab:
         wv.connect("notify::favicon", self._on_favicon_changed)
         wv.connect("notify::estimated-load-progress", self._on_progress_changed)
         wv.connect("mouse-target-changed", self._on_mouse_target_changed)
+        wv.connect("context-menu", self._on_webview_context_menu)
         wv.connect("create", self._on_create_popup)
         wv.connect("close", lambda _v: self.window.close_tab(self))
 
@@ -463,6 +571,105 @@ class BrowserTab:
         else:
             self.window.hide_floating_hint()
 
+    def _on_webview_context_menu(
+        self,
+        wv: WebKit2.WebView,
+        menu: WebKit2.ContextMenu,
+        _event: Gdk.Event,
+        hit: WebKit2.HitTestResult,
+    ) -> bool:
+        """Menu chuột phải tiếng Việt đầy đủ chuẩn Firefox trên trang web (liên kết, ảnh, văn bản, vùng trống)."""
+        menu.remove_all()
+        action_seq = [0]
+
+        def make_custom_item(label: str, cb) -> WebKit2.ContextMenuItem:
+            action_seq[0] += 1
+            act = Gio.SimpleAction.new(f"fone-ctx-{action_seq[0]}", None)
+            act.connect("activate", lambda _a, _p: cb())
+            return WebKit2.ContextMenuItem.new_from_gaction(act, label, None)
+
+        def make_stock(stock_act: WebKit2.ContextMenuAction, label: str) -> WebKit2.ContextMenuItem:
+            return WebKit2.ContextMenuItem.new_from_stock_action_with_label(stock_act, label)
+
+        has_specific = False
+
+        # 1. Liên kết
+        if hit.context_is_link():
+            link_uri = hit.get_link_uri() or ""
+            if link_uri:
+                has_specific = True
+                menu.append(make_custom_item("Mở liên kết trong tab mới", lambda u=link_uri: self.window.open_tab(u, switch=True)))
+                menu.append(make_custom_item("Mở liên kết ở cửa sổ Ẩn danh", lambda u=link_uri: self.window.app_ref.open_new_window([u], is_private=True)))
+                menu.append(make_custom_item("Lưu liên kết vào dấu trang", lambda u=link_uri: self.window.add_bookmark_direct(u, display_host(u))))
+                menu.append(make_custom_item("Sao chép địa chỉ liên kết", lambda u=link_uri: self.window.copy_to_clipboard(u, "Đã sao chép liên kết.")))
+                menu.append(make_stock(WebKit2.ContextMenuAction.DOWNLOAD_LINK_TO_DISK, "Tải liên kết về máy…"))
+
+        # 2. Hình ảnh
+        if hit.context_is_image():
+            img_uri = hit.get_image_uri() or ""
+            if img_uri:
+                if has_specific:
+                    menu.append(WebKit2.ContextMenuItem.new_separator())
+                has_specific = True
+                menu.append(make_custom_item("Mở ảnh trong tab mới", lambda u=img_uri: self.window.open_tab(u, switch=True)))
+                menu.append(make_stock(WebKit2.ContextMenuAction.COPY_IMAGE_TO_CLIPBOARD, "Sao chép hình ảnh"))
+                menu.append(make_custom_item("Sao chép địa chỉ hình ảnh", lambda u=img_uri: self.window.copy_to_clipboard(u, "Đã sao chép địa chỉ ảnh.")))
+                menu.append(make_stock(WebKit2.ContextMenuAction.DOWNLOAD_IMAGE_TO_DISK, "Lưu hình ảnh về máy…"))
+
+        # 3. Ô nhập liệu (Editable)
+        if hit.context_is_editable():
+            if has_specific:
+                menu.append(WebKit2.ContextMenuItem.new_separator())
+            has_specific = True
+            menu.append(make_stock(WebKit2.ContextMenuAction.CUT, "Cắt"))
+            menu.append(make_stock(WebKit2.ContextMenuAction.COPY, "Sao chép"))
+            menu.append(make_stock(WebKit2.ContextMenuAction.PASTE, "Dán"))
+            menu.append(make_stock(WebKit2.ContextMenuAction.PASTE_AS_PLAIN_TEXT, "Dán văn bản thuần"))
+            menu.append(make_stock(WebKit2.ContextMenuAction.SELECT_ALL, "Chọn tất cả"))
+
+        # 4. Văn bản đang bôi đen (Selection)
+        elif hit.context_is_selection():
+            if has_specific:
+                menu.append(WebKit2.ContextMenuItem.new_separator())
+            has_specific = True
+            menu.append(make_stock(WebKit2.ContextMenuAction.COPY, "Sao chép"))
+            eng_name = SEARCH_ENGINES.get(self.window.config.get("search_engine", "google"), ("Google", ""))[0]
+            menu.append(
+                make_custom_item(
+                    f"Tìm kiếm văn bản đã chọn bằng {eng_name}",
+                    lambda view=wv: self.window._search_selected_text(view),
+                )
+            )
+
+        # 5. Video / Audio
+        if hit.context_is_media():
+            if has_specific:
+                menu.append(WebKit2.ContextMenuItem.new_separator())
+            has_specific = True
+            menu.append(make_stock(WebKit2.ContextMenuAction.TOGGLE_MEDIA_CONTROLS, "Hiện / Ẩn thanh điều khiển"))
+            menu.append(make_stock(WebKit2.ContextMenuAction.MEDIA_MUTE, "Tắt / Bật tiếng"))
+            menu.append(make_stock(WebKit2.ContextMenuAction.ENTER_VIDEO_FULLSCREEN, "Toàn màn hình video"))
+
+        # 6. Menu trang tổng quát (khi chuột phải vùng trống của trang)
+        if not has_specific:
+            if wv.can_go_back():
+                menu.append(make_stock(WebKit2.ContextMenuAction.GO_BACK, "Quay lại"))
+            if wv.can_go_forward():
+                menu.append(make_stock(WebKit2.ContextMenuAction.GO_FORWARD, "Đi tiếp"))
+            menu.append(make_stock(WebKit2.ContextMenuAction.RELOAD, "Tải lại trang"))
+            menu.append(WebKit2.ContextMenuItem.new_separator())
+            if not is_internal_url(self.url):
+                bm_lbl = "Bỏ đánh dấu trang này" if self.url in self.window._bookmark_urls else "Đánh dấu trang này (Ctrl+D)"
+                menu.append(make_custom_item(bm_lbl, self.window._toggle_bookmark))
+                menu.append(make_custom_item("Sao chép địa chỉ trang", lambda u=self.url: self.window.copy_to_clipboard(u, "Đã sao chép địa chỉ trang.")))
+            menu.append(make_custom_item("In / Xuất PDF… (Ctrl+P)", self.window._print_current_page))
+            menu.append(make_stock(WebKit2.ContextMenuAction.SELECT_ALL, "Chọn tất cả"))
+
+        # 7. Luôn có Kiểm tra phần tử ở cuối
+        menu.append(WebKit2.ContextMenuItem.new_separator())
+        menu.append(make_stock(WebKit2.ContextMenuAction.INSPECT_ELEMENT, "Kiểm tra phần tử (Inspect)"))
+        return False
+
     def _on_create_popup(self, _wv: WebKit2.WebView, nav_action: WebKit2.NavigationAction):
         req = nav_action.get_request()
         target_uri = req.get_uri() if req else "fone://newtab"
@@ -668,11 +875,15 @@ class FoneWindow(Gtk.ApplicationWindow):
         self.btn_add_tab.set_can_focus(False)
         self.btn_add_tab.set_valign(Gtk.Align.CENTER)
         self.btn_add_tab.get_style_context().add_class("fone-add-tab-btn")
-        self.btn_add_tab.set_tooltip_text("Mở tab mới (Ctrl+T)")
+        self.btn_add_tab.set_tooltip_text("Mở tab mới (Ctrl+T) · Thả liên kết vào đây để mở tab mới")
         self.btn_add_tab.connect("clicked", lambda _b: (self.open_tab("fone://newtab", switch=True), self.url_entry.grab_focus()))
+        self.btn_add_tab.drag_dest_set(Gtk.DestDefaults.ALL, _URL_DROP_TARGETS, Gdk.DragAction.COPY | Gdk.DragAction.LINK)
+        self.btn_add_tab.connect("drag-data-received", self._on_newtab_drop_received)
         self.tabs_box.pack_start(self.btn_add_tab, False, False, 0)
 
         tab_scroll.add(self.tabs_box)
+        tab_scroll.drag_dest_set(Gtk.DestDefaults.ALL, _URL_DROP_TARGETS, Gdk.DragAction.COPY | Gdk.DragAction.LINK)
+        tab_scroll.connect("drag-data-received", self._on_newtab_drop_received)
         header.pack_start(tab_scroll)
         # Đặt custom_title trống để HeaderBar không chừa khoảng chữ tiêu đề ở giữa
         header.set_custom_title(Gtk.Box())
@@ -731,9 +942,21 @@ class FoneWindow(Gtk.ApplicationWindow):
         self.btn_shield.connect("clicked", self._show_shield_popover)
         self.omnibox_wrap.pack_start(self.btn_shield, False, False, 0)
 
+        # Bọc ổ khóa/icon đầu thanh địa chỉ trong EventBox có thể Kéo thả xuống thanh Dấu trang!
+        self.url_drag_handle = Gtk.EventBox()
+        self.url_drag_handle.set_visible_window(False)
+        self.url_drag_handle.set_valign(Gtk.Align.CENTER)
         self.sec_icon = _sym_icon("system-search-symbolic", Gtk.IconSize.MENU)
         self.sec_icon.get_style_context().add_class("fone-omni-icon")
-        self.omnibox_wrap.pack_start(self.sec_icon, False, False, 0)
+        self.url_drag_handle.add(self.sec_icon)
+        self.url_drag_handle.drag_source_set(
+            Gdk.ModifierType.BUTTON1_MASK,
+            _URL_DRAG_SRC_TARGETS,
+            Gdk.DragAction.COPY | Gdk.DragAction.LINK,
+        )
+        self.url_drag_handle.connect("drag-data-get", self._on_url_drag_data_get)
+        self.url_drag_handle.set_tooltip_text("Kéo biểu tượng này xuống thanh Dấu trang để tạo bookmark nhanh")
+        self.omnibox_wrap.pack_start(self.url_drag_handle, False, False, 0)
 
         self.url_entry = Gtk.Entry()
         self.url_entry.set_has_frame(False)
@@ -742,6 +965,13 @@ class FoneWindow(Gtk.ApplicationWindow):
         self.url_entry.connect("activate", self._on_url_activate)
         self.url_entry.connect("focus-in-event", self._on_url_focus_in)
         self.url_entry.connect("focus-out-event", lambda _w, _e: (self.omnibox_wrap.get_style_context().remove_class("focused"), False)[1])
+        self.url_entry.connect("populate-popup", self._on_url_entry_populate_popup)
+
+        # Cho phép thả liên kết/URL trực tiếp vào Omnibox để mở ngay trên tab hiện tại
+        self.omnibox_wrap.drag_dest_set(Gtk.DestDefaults.ALL, _URL_DROP_TARGETS, Gdk.DragAction.COPY | Gdk.DragAction.LINK)
+        self.omnibox_wrap.connect("drag-motion", lambda w, *_a: (w.get_style_context().add_class("drop-hover"), True)[1])
+        self.omnibox_wrap.connect("drag-leave", lambda w, *_a: w.get_style_context().remove_class("drop-hover"))
+        self.omnibox_wrap.connect("drag-data-received", self._on_omnibox_drop_received)
 
         self.url_store = Gtk.ListStore(str, str)
         completion = Gtk.EntryCompletion()
@@ -785,17 +1015,37 @@ class FoneWindow(Gtk.ApplicationWindow):
         tb.pack_start(self.btn_downloads, False, False, 0)
         tb.pack_start(self.btn_menu, False, False, 0)
 
-        # ---- 2B. THANH DẤU TRANG (BOOKMARKS BAR CHUẨN FIREFOX — Ctrl+Shift+B) ----
-        self.bookmarks_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
+        # ---- 2B. THANH DẤU TRANG (BOOKMARKS BAR CHUẨN FIREFOX — hỗ trợ Kéo-Thả URL & Chuột phải) ----
+        self.bookmarks_bar = Gtk.EventBox()
+        self.bookmarks_bar.set_visible_window(True)
         self.bookmarks_bar.get_style_context().add_class("fone-bm-bar")
         self.bookmarks_bar.set_no_show_all(True)
+        self.bookmarks_bar.connect("button-press-event", self._on_bookmarks_bar_empty_press)
+        self.bookmarks_bar.drag_dest_set(
+            Gtk.DestDefaults.ALL,
+            _BM_DROP_TARGETS,
+            Gdk.DragAction.COPY | Gdk.DragAction.LINK | Gdk.DragAction.MOVE,
+        )
+        self.bookmarks_bar.connect("drag-motion", lambda w, *_a: (w.get_style_context().add_class("drop-hover"), True)[1])
+        self.bookmarks_bar.connect("drag-leave", lambda w, *_a: w.get_style_context().remove_class("drop-hover"))
+        self.bookmarks_bar.connect("drag-data-received", self._on_bookmarks_bar_drop_received)
+
         bm_scroll = Gtk.ScrolledWindow()
         bm_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
         bm_scroll.set_overlay_scrolling(True)
         bm_scroll.set_hexpand(True)
+        bm_scroll.connect("button-press-event", self._on_bookmarks_bar_empty_press)
+        bm_scroll.drag_dest_set(
+            Gtk.DestDefaults.ALL,
+            _BM_DROP_TARGETS,
+            Gdk.DragAction.COPY | Gdk.DragAction.LINK | Gdk.DragAction.MOVE,
+        )
+        bm_scroll.connect("drag-motion", lambda _w, *_a: (self.bookmarks_bar.get_style_context().add_class("drop-hover"), True)[1])
+        bm_scroll.connect("drag-leave", lambda _w, *_a: self.bookmarks_bar.get_style_context().remove_class("drop-hover"))
+        bm_scroll.connect("drag-data-received", self._on_bookmarks_bar_drop_received)
         self.bookmarks_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
         bm_scroll.add(self.bookmarks_box)
-        self.bookmarks_bar.pack_start(bm_scroll, True, True, 0)
+        self.bookmarks_bar.add(bm_scroll)
         bm_scroll.show_all()
         chrome_top.pack_start(self.bookmarks_bar, False, False, 0)
         self.refresh_bookmarks_bar()
@@ -1483,6 +1733,9 @@ class FoneWindow(Gtk.ApplicationWindow):
         add_mi("Tải lại tab", lambda: (tab.wake() if tab.hibernated else (tab.webview.reload() if tab.webview and not is_internal_url(tab.url) else tab.load_url(tab.url))))
         add_mi("Nhân bản tab", lambda: self.open_tab(tab.url, title=tab.title, switch=True))
         add_mi("Bỏ ghim tab" if tab.pinned else "Ghim tab", lambda: self._toggle_pin_tab(tab))
+        if not is_internal_url(tab.url):
+            add_mi("Sao chép địa chỉ tab", lambda: self.copy_to_clipboard(tab.url, "Đã sao chép địa chỉ tab."))
+            add_mi("Đánh dấu tab này", lambda: self.add_bookmark_direct(tab.url, tab.title))
         if tab is not self.current_tab() and not tab.hibernated:
             add_mi("Ngủ đông tab này (tiết kiệm RAM)", lambda: (tab.hibernate(), self.show_floating_hint("Đã ngủ đông tab nền.")))
         menu.append(Gtk.SeparatorMenuItem())
@@ -1590,7 +1843,42 @@ class FoneWindow(Gtk.ApplicationWindow):
                 lbl.set_ellipsize(Pango.EllipsizeMode.END)
                 row_box.pack_start(lbl, True, True, 0)
                 btn.add(row_box)
+                btn.set_can_focus(False)
                 btn.connect("clicked", lambda _b, u=url: self._navigate_current(u))
+
+                def on_side_press(_w, ev: Gdk.EventButton, u=url, t_title=title, m_mode=mode) -> bool:
+                    if ev.button == 2:
+                        self.open_tab(u, switch=True)
+                        return True
+                    if ev.button == 3:
+                        m = Gtk.Menu()
+                        mi1 = Gtk.MenuItem(label="Mở trong tab mới")
+                        mi1.connect("activate", lambda _x: self.open_tab(u, switch=True))
+                        m.append(mi1)
+                        mi_cp = Gtk.MenuItem(label="Sao chép liên kết")
+                        mi_cp.connect("activate", lambda _x: self.copy_to_clipboard(u, "Đã sao chép liên kết."))
+                        m.append(mi_cp)
+                        m.append(Gtk.SeparatorMenuItem())
+                        if m_mode == "bookmarks":
+                            mi_ed = Gtk.MenuItem(label="Sửa dấu trang…")
+                            mi_ed.connect("activate", lambda _x: self._open_bookmark_editor(u, t_title))
+                            m.append(mi_ed)
+                            mi_del = Gtk.MenuItem(label="Xóa dấu trang")
+                            mi_del.connect("activate", lambda _x: self._remove_bookmark_url(u))
+                            m.append(mi_del)
+                        else:
+                            mi_bm = Gtk.MenuItem(label="Lưu vào dấu trang")
+                            mi_bm.connect("activate", lambda _x: self.add_bookmark_direct(u, t_title))
+                            m.append(mi_bm)
+                            mi_del = Gtk.MenuItem(label="Xóa khỏi lịch sử")
+                            mi_del.connect("activate", lambda _x: self._delete_history_item(u))
+                            m.append(mi_del)
+                        m.show_all()
+                        m.popup_at_pointer(ev)
+                        return True
+                    return False
+
+                btn.connect("button-press-event", on_side_press)
                 self.sidebar_list_box.pack_start(btn, False, False, 0)
 
         self.sidebar_list_box.show_all()
@@ -1641,7 +1929,7 @@ class FoneWindow(Gtk.ApplicationWindow):
             inner.pack_start(Gtk.Label(label=short, xalign=0.0), False, False, 0)
             btn.add(inner)
 
-            def on_press(_w, ev: Gdk.EventButton, u=url, saved_flag=is_saved) -> bool:
+            def on_press(_w, ev: Gdk.EventButton, u=url, t_title=title, saved_flag=is_saved) -> bool:
                 if ev.button == 2:
                     self.open_tab(u, switch=True)
                     return True
@@ -1650,10 +1938,24 @@ class FoneWindow(Gtk.ApplicationWindow):
                     mi1 = Gtk.MenuItem(label="Mở trong tab mới")
                     mi1.connect("activate", lambda _x: self.open_tab(u, switch=True))
                     m.append(mi1)
+                    mi_priv = Gtk.MenuItem(label="Mở ở cửa sổ Ẩn danh")
+                    mi_priv.connect("activate", lambda _x: self.app_ref.open_new_window([u], is_private=True))
+                    m.append(mi_priv)
+                    mi_cp = Gtk.MenuItem(label="Sao chép liên kết")
+                    mi_cp.connect("activate", lambda _x: self.copy_to_clipboard(u, "Đã sao chép liên kết."))
+                    m.append(mi_cp)
+                    m.append(Gtk.SeparatorMenuItem())
                     if saved_flag:
+                        mi_edit = Gtk.MenuItem(label="Sửa dấu trang…")
+                        mi_edit.connect("activate", lambda _x: self._open_bookmark_editor(u, t_title))
+                        m.append(mi_edit)
                         mi2 = Gtk.MenuItem(label="Xóa khỏi thanh dấu trang")
                         mi2.connect("activate", lambda _x: self._remove_bookmark_url(u))
                         m.append(mi2)
+                    else:
+                        mi_pin = Gtk.MenuItem(label="Ghim cố định vào thanh dấu trang")
+                        mi_pin.connect("activate", lambda _x: self.add_bookmark_direct(u, t_title))
+                        m.append(mi_pin)
                     m.show_all()
                     m.popup_at_pointer(ev)
                     return True
@@ -1661,10 +1963,26 @@ class FoneWindow(Gtk.ApplicationWindow):
 
             btn.connect("clicked", lambda _b, u=url: self._navigate_current(u))
             btn.connect("button-press-event", on_press)
+
+            # Kéo thả trên nút Bookmark: sắp xếp thứ tự hoặc thả sang thanh tab/omnibox để mở
+            btn.drag_source_set(
+                Gdk.ModifierType.BUTTON1_MASK,
+                _BM_DRAG_SRC_TARGETS,
+                Gdk.DragAction.MOVE | Gdk.DragAction.COPY,
+            )
+            btn.connect("drag-data-get", self._on_bm_item_drag_data_get, url, title)
+            btn.drag_dest_set(
+                Gtk.DestDefaults.ALL,
+                _BM_DROP_TARGETS,
+                Gdk.DragAction.MOVE | Gdk.DragAction.COPY | Gdk.DragAction.LINK,
+            )
+            btn.connect("drag-motion", lambda w, *_a: (w.get_style_context().add_class("drop-hover"), True)[1])
+            btn.connect("drag-leave", lambda w, *_a: w.get_style_context().remove_class("drop-hover"))
+            btn.connect("drag-data-received", self._on_bm_item_drop_received, url)
             self.bookmarks_box.pack_start(btn, False, False, 0)
 
         if not is_saved:
-            hint = Gtk.Label(label="· Bấm ★ để ghim trang vào đây")
+            hint = Gtk.Label(label="· Kéo URL hoặc bấm ★ để ghim trang vào đây")
             hint.get_style_context().add_class("fone-bm-hint")
             self.bookmarks_box.pack_start(hint, False, False, 4)
 
@@ -1672,12 +1990,270 @@ class FoneWindow(Gtk.ApplicationWindow):
         if self._sidebar_panel_mode == "bookmarks" and self.sidebar_panel.get_visible():
             self._populate_sidebar_panel("bookmarks")
 
+    # ---- Kéo & Thả (Drag & Drop), Clipboard & Chỉnh sửa Dấu trang ----
+    def copy_to_clipboard(self, text: str, toast: str = "Đã sao chép.") -> None:
+        if not text:
+            return
+        cb = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+        cb.set_text(text, -1)
+        cb.store()
+        self.show_floating_hint(toast)
+
+    def find_tab_by_id(self, tab_id: str) -> Optional[BrowserTab]:
+        for t in self.tabs:
+            if t.tab_id == tab_id:
+                return t
+        return None
+
+    def reorder_tab(self, src_tab: BrowserTab, dst_tab: BrowserTab) -> None:
+        if src_tab not in self.tabs or dst_tab not in self.tabs or src_tab is dst_tab:
+            return
+        # Giữ nhóm tab ghim tách biệt với tab thường
+        if src_tab.pinned != dst_tab.pinned:
+            return
+        self.tabs.remove(src_tab)
+        dst_idx = self.tabs.index(dst_tab)
+        self.tabs.insert(dst_idx, src_tab)
+        for pos, t in enumerate(self.tabs):
+            self.tabs_box.reorder_child(t.tab_widget, pos)
+        self.tabs_box.reorder_child(self.btn_add_tab, len(self.tabs))
+
+    def _extract_drop_url_title(self, selection: Gtk.SelectionData, info: int) -> Tuple[str, str]:
+        if info == _DND_TAB:
+            raw = selection.get_data() or b""
+            t = self.find_tab_by_id(raw.decode("utf-8", errors="ignore").strip())
+            if t and not is_internal_url(t.url):
+                return t.url, t.title
+            return "", ""
+        if info == _DND_BOOKMARK:
+            raw = selection.get_data() or b""
+            u = raw.decode("utf-8", errors="ignore").strip()
+            return u, display_host(u) if u else ""
+        raw = selection.get_data() or b""
+        uris = selection.get_uris() if info == _DND_URI_LIST else None
+        txt = selection.get_text() if info in (_DND_TEXT, _DND_URI_LIST) else None
+        return parse_dropped_url_payload(info, raw, txt, uris)
+
+    def _on_url_drag_data_get(self, _w, _ctx, selection: Gtk.SelectionData, info: int, _time: int) -> None:
+        tab = self.current_tab()
+        if not tab or is_internal_url(tab.url):
+            return
+        if info == _DND_MOZ_URL:
+            payload = f"{tab.url}\n{tab.title}".encode("utf-16-le")
+            selection.set(selection.get_target(), 8, payload)
+        elif info == _DND_URI_LIST:
+            selection.set_uris([tab.url])
+        else:
+            selection.set_text(tab.url, -1)
+
+    def _on_newtab_drop_received(
+        self, _w, _ctx, _x: int, _y: int, selection: Gtk.SelectionData, info: int, _time: int
+    ) -> None:
+        url, title = self._extract_drop_url_title(selection, info)
+        if url and not is_internal_url(url):
+            self.open_tab(url, title=title or display_host(url), switch=True)
+
+    def _on_omnibox_drop_received(
+        self, widget: Gtk.Widget, _ctx, _x: int, _y: int, selection: Gtk.SelectionData, info: int, _time: int
+    ) -> None:
+        widget.get_style_context().remove_class("drop-hover")
+        url, _title = self._extract_drop_url_title(selection, info)
+        if url:
+            self._navigate_current(url)
+
+    def _on_bookmarks_bar_drop_received(
+        self, widget: Gtk.Widget, _ctx, _x: int, _y: int, selection: Gtk.SelectionData, info: int, _time: int
+    ) -> None:
+        widget.get_style_context().remove_class("drop-hover")
+        self.bookmarks_bar.get_style_context().remove_class("drop-hover")
+        if info == _DND_BOOKMARK:
+            return
+        url, title = self._extract_drop_url_title(selection, info)
+        if not url or is_internal_url(url):
+            return
+        cur = self.current_tab()
+        if not title and cur and cur.url == url:
+            title = cur.title
+        self.add_bookmark_direct(url, title or display_host(url))
+
+    def _on_bm_item_drag_data_get(
+        self, _w, _ctx, selection: Gtk.SelectionData, info: int, _time: int, url: str, title: str
+    ) -> None:
+        if info == _DND_BOOKMARK:
+            selection.set(selection.get_target(), 8, url.encode("utf-8"))
+        elif info == _DND_MOZ_URL:
+            selection.set(selection.get_target(), 8, f"{url}\n{title}".encode("utf-16-le"))
+        elif info == _DND_URI_LIST:
+            selection.set_uris([url])
+        else:
+            selection.set_text(url, -1)
+
+    def _on_bm_item_drop_received(
+        self,
+        widget: Gtk.Widget,
+        _ctx,
+        _x: int,
+        _y: int,
+        selection: Gtk.SelectionData,
+        info: int,
+        _time: int,
+        target_url: str,
+    ) -> None:
+        widget.get_style_context().remove_class("drop-hover")
+        if info == _DND_BOOKMARK:
+            raw = selection.get_data() or b""
+            src_url = raw.decode("utf-8", errors="ignore").strip()
+            if src_url and src_url != target_url:
+                saved = [b["url"] for b in self.storage.list_bookmarks(100)]
+                if src_url in saved and target_url in saved:
+                    saved.remove(src_url)
+                    idx = saved.index(target_url)
+                    saved.insert(idx, src_url)
+                    self.storage.reorder_bookmarks(saved)
+                    self.refresh_bookmarks_bar()
+            return
+        url, title = self._extract_drop_url_title(selection, info)
+        if url and not is_internal_url(url):
+            cur = self.current_tab()
+            if not title and cur and cur.url == url:
+                title = cur.title
+            self.add_bookmark_direct(url, title or display_host(url))
+
+    def _on_bookmarks_bar_empty_press(self, _widget: Gtk.Widget, event: Gdk.EventButton) -> bool:
+        if event.button != 3:
+            return False
+        m = Gtk.Menu()
+        tab = self.current_tab()
+        if tab and not is_internal_url(tab.url):
+            mi_cur = Gtk.MenuItem(label="Đánh dấu trang hiện tại vào đây")
+            mi_cur.connect("activate", lambda _x: self.add_bookmark_direct(tab.url, tab.title))
+            m.append(mi_cur)
+        mi_add = Gtk.MenuItem(label="Thêm dấu trang mới…")
+        mi_add.connect("activate", lambda _x: self._open_bookmark_editor("", ""))
+        m.append(mi_add)
+        m.append(Gtk.SeparatorMenuItem())
+        mi_hide = Gtk.MenuItem(label="Ẩn thanh dấu trang (Ctrl+Shift+B)")
+        mi_hide.connect("activate", lambda _x: self._set_show_bookmarks_bar(False))
+        m.append(mi_hide)
+        m.show_all()
+        m.popup_at_pointer(event)
+        return True
+
+    def _on_url_entry_populate_popup(self, _entry: Gtk.Entry, menu: Gtk.Menu) -> None:
+        cb = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+        clip_text = (cb.wait_for_text() or "").strip()
+        menu.prepend(Gtk.SeparatorMenuItem())
+        tab = self.current_tab()
+        if tab and not is_internal_url(tab.url):
+            mi_copy = Gtk.MenuItem(label="Sao chép địa chỉ trang")
+            mi_copy.connect("activate", lambda _m: self.copy_to_clipboard(tab.url, "Đã sao chép địa chỉ trang."))
+            menu.prepend(mi_copy)
+        if clip_text:
+            mi_pg = Gtk.MenuItem(label="Dán và đi tới")
+            mi_pg.connect("activate", lambda _m, txt=clip_text: self._navigate_current(txt))
+            menu.prepend(mi_pg)
+        menu.show_all()
+
+    def _search_selected_text(self, wv: WebKit2.WebView) -> None:
+        def on_js_done(view, res) -> None:
+            try:
+                js_res = view.evaluate_javascript_finish(res)
+                selected = (js_res.to_string() if js_res is not None else "").strip()
+                if selected:
+                    target = normalize_input(selected, self.config.get("search_engine", "google"))
+                    self.open_tab(target, switch=True)
+            except Exception:
+                pass
+
+        try:
+            wv.evaluate_javascript("window.getSelection().toString()", -1, None, None, None, on_js_done)
+        except Exception:
+            pass
+
+    def add_bookmark_direct(self, url: str, title: str = "") -> None:
+        clean_url = (url or "").strip()
+        if not clean_url or is_internal_url(clean_url):
+            return
+        clean_title = (title or display_host(clean_url)).strip()
+        added = self.storage.add_bookmark(clean_url, clean_title)
+        self._bookmark_urls.add(clean_url)
+        self._completions_dirty = True
+        self.refresh_bookmarks_bar()
+        cur = self.current_tab()
+        if cur:
+            self.sync_toolbar(cur)
+        self.show_floating_hint(
+            f"Đã ghim vào thanh dấu trang: {clean_title}" if added else f"Đã cập nhật dấu trang: {clean_title}"
+        )
+
+    def _open_bookmark_editor(self, old_url: str, old_title: str) -> None:
+        is_new = not old_url
+        dlg = Gtk.Dialog(
+            title=("Thêm dấu trang mới" if is_new else "Sửa dấu trang"),
+            transient_for=self,
+            flags=Gtk.DialogFlags.MODAL,
+        )
+        dlg.add_button("Hủy", Gtk.ResponseType.CANCEL)
+        dlg.add_button("Lưu", Gtk.ResponseType.OK)
+        dlg.set_default_size(420, 150)
+
+        area = dlg.get_content_area()
+        area.set_border_width(14)
+        area.set_spacing(10)
+
+        grid = Gtk.Grid(column_spacing=10, row_spacing=10)
+        lbl_t = Gtk.Label(label="Tên:", xalign=0.0)
+        ent_t = Gtk.Entry()
+        ent_t.set_hexpand(True)
+        ent_t.set_text(old_title or "")
+        ent_t.set_placeholder_text("VD: Cổng thông tin, GitHub...")
+
+        lbl_u = Gtk.Label(label="Địa chỉ:", xalign=0.0)
+        ent_u = Gtk.Entry()
+        ent_u.set_hexpand(True)
+        ent_u.set_text(old_url or "")
+        ent_u.set_placeholder_text("https://...")
+        ent_u.connect("activate", lambda _e: dlg.response(Gtk.ResponseType.OK))
+
+        grid.attach(lbl_t, 0, 0, 1, 1)
+        grid.attach(ent_t, 1, 0, 1, 1)
+        grid.attach(lbl_u, 0, 1, 1, 1)
+        grid.attach(ent_u, 1, 1, 1, 1)
+        area.pack_start(grid, True, True, 0)
+        area.show_all()
+
+        if dlg.run() == Gtk.ResponseType.OK:
+            new_title = ent_t.get_text().strip()
+            raw_u = ent_u.get_text().strip()
+            if raw_u:
+                new_url = raw_u if raw_u.startswith(("http://", "https://")) else normalize_input(raw_u)
+                if is_new:
+                    self.add_bookmark_direct(new_url, new_title or display_host(new_url))
+                else:
+                    if self.storage.update_bookmark(old_url, new_title or display_host(new_url), new_url):
+                        self._bookmark_urls.discard(old_url)
+                        self._bookmark_urls.add(new_url)
+                        self._completions_dirty = True
+                        self.refresh_bookmarks_bar()
+                        cur = self.current_tab()
+                        if cur:
+                            self.sync_toolbar(cur)
+                        self.show_floating_hint("Đã cập nhật dấu trang.")
+        dlg.destroy()
+
+    def _delete_history_item(self, url: str) -> None:
+        self.storage.delete_history_item(url)
+        self._completions_dirty = True
+        if self._sidebar_panel_mode == "history" and self.sidebar_panel.get_visible():
+            self._populate_sidebar_panel("history")
+        self.show_floating_hint("Đã xóa mục khỏi lịch sử.")
+
     def _remove_bookmark_url(self, url: str) -> None:
         if url in self._bookmark_urls:
-            self.storage.toggle_bookmark(url, "")
+            self.storage.remove_bookmark(url)
             self._bookmark_urls.discard(url)
+            self._completions_dirty = True
             self.refresh_bookmarks_bar()
-            self.refresh_url_completions()
             cur = self.current_tab()
             if cur:
                 self.sync_toolbar(cur)
