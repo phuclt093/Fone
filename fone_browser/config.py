@@ -16,6 +16,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "restore_session": True,            # Khôi phục tab phiên trước (mở ở trạng thái ngủ đông để khởi động tức thì)
     "dark_mode": True,                  # Giao diện Obsidian tối tinh tế mặc định (có thể chuyển Sáng 1 chạm)
     "show_ram_badge": False,            # Tuỳ chọn hiển thị thanh RAM trên dải tab (bật/tắt trong 🛡 hoặc Cài đặt)
+    "show_bookmarks_bar": True,         # Thanh dấu trang dưới thanh địa chỉ chuẩn Firefox (Ctrl+Shift+B)
     "homepage": "fone://newtab",        # Trang chủ
     "download_dir": str(Path.home() / "Downloads"),
     "quick_links": [

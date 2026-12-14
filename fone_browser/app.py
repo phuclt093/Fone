@@ -54,6 +54,7 @@ class BrowserTab:
         self.title = title or display_host(self.url)
         self.hibernated = hibernated
         self.lite_mode = lite_mode
+        self.pinned = False
         self.zoom_level = 1.0
         self.last_active_at = time.monotonic()
         self.is_loading = False
@@ -64,9 +65,10 @@ class BrowserTab:
         self.webview: Optional[WebKit2.WebView] = None
         self.placeholder: Optional[Gtk.Widget] = None
 
-        # Nút tab gọn đẹp trên dải tab trên cùng
+        # Nút tab kiểu Proton Floating Pill căn giữa chuẩn theo chiều dọc
         self.tab_widget = Gtk.EventBox()
         self.tab_widget.set_visible_window(True)
+        self.tab_widget.set_valign(Gtk.Align.CENTER)
         self.tab_widget.get_style_context().add_class("fone-tab-item")
         self.tab_widget.connect("button-press-event", self._on_tab_press)
 
@@ -111,12 +113,29 @@ class BrowserTab:
 
     def _on_tab_press(self, _widget: Gtk.Widget, event: Gdk.EventButton) -> bool:
         if event.button == 2:
-            self.window.close_tab(self)
+            if not self.pinned:
+                self.window.close_tab(self)
             return True
         if event.button == 1:
             self.window.select_tab(self)
             return True
+        if event.button == 3:
+            self.window._show_tab_context_menu(self, event)
+            return True
         return False
+
+    def set_pinned(self, pinned: bool) -> None:
+        self.pinned = bool(pinned)
+        sc = self.tab_widget.get_style_context()
+        if self.pinned:
+            sc.add_class("pinned")
+            self.tab_label.hide()
+            self.close_btn.hide()
+        else:
+            sc.remove_class("pinned")
+            self.tab_label.show()
+            self.close_btn.show()
+        self.update_tab_label()
 
     def _create_webview(self) -> WebKit2.WebView:
         ucm = WebKit2.UserContentManager()
@@ -381,6 +400,7 @@ class FoneWindow(Gtk.ApplicationWindow):
         self.last_ram_mb: float = 0.0
         self._ram_measuring = False
         self._hint_timer_id = 0
+        self._is_fullscreen = False
         self._bookmark_urls = {b["url"] for b in self.storage.list_bookmarks(500)}
         self._last_reload_loading: Optional[bool] = None
         self._last_bm_state: Optional[bool] = None
@@ -498,11 +518,14 @@ class FoneWindow(Gtk.ApplicationWindow):
         tab_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
         tab_scroll.set_overlay_scrolling(True)
         tab_scroll.set_hexpand(True)
+        tab_scroll.set_valign(Gtk.Align.CENTER)
 
-        self.tabs_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
+        self.tabs_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        self.tabs_box.set_valign(Gtk.Align.CENTER)
         self.btn_add_tab = Gtk.Button()
         self.btn_add_tab.set_image(_sym_icon("list-add-symbolic", Gtk.IconSize.MENU))
         self.btn_add_tab.set_relief(Gtk.ReliefStyle.NONE)
+        self.btn_add_tab.set_valign(Gtk.Align.CENTER)
         self.btn_add_tab.get_style_context().add_class("fone-add-tab-btn")
         self.btn_add_tab.set_tooltip_text("Mở tab mới (Ctrl+T)")
         self.btn_add_tab.connect("clicked", lambda _b: (self.open_tab("fone://newtab", switch=True), self.url_entry.grab_focus()))
@@ -515,6 +538,7 @@ class FoneWindow(Gtk.ApplicationWindow):
 
         self.btn_ram = Gtk.Button(label="… MB")
         self.btn_ram.set_relief(Gtk.ReliefStyle.NONE)
+        self.btn_ram.set_valign(Gtk.Align.CENTER)
         self.btn_ram.set_no_show_all(True)
         self.btn_ram.get_style_context().add_class("fone-ram-chip")
         self.btn_ram.set_tooltip_text("RAM thực tế của Fone · Bấm để ngủ đông ngay mọi tab nền (Ctrl+Shift+H)")
@@ -576,6 +600,15 @@ class FoneWindow(Gtk.ApplicationWindow):
 
         self.omnibox_wrap.pack_start(self.url_entry, True, True, 0)
 
+        # Chỉ báo Thu phóng chuẩn Firefox (chỉ hiện khi != 100%, bấm để đặt lại 100%)
+        self.btn_zoom_pill = Gtk.Button(label="100%")
+        self.btn_zoom_pill.set_relief(Gtk.ReliefStyle.NONE)
+        self.btn_zoom_pill.set_valign(Gtk.Align.CENTER)
+        self.btn_zoom_pill.set_no_show_all(True)
+        self.btn_zoom_pill.get_style_context().add_class("fone-zoom-pill")
+        self.btn_zoom_pill.set_tooltip_text("Đặt lại thu phóng về 100% (Ctrl+0)")
+        self.btn_zoom_pill.connect("clicked", lambda _b: self._reset_zoom())
+
         self.btn_bookmark = Gtk.Button()
         self.btn_bookmark.set_image(_sym_icon("non-starred-symbolic", Gtk.IconSize.MENU))
         self.btn_bookmark.set_relief(Gtk.ReliefStyle.NONE)
@@ -583,6 +616,7 @@ class FoneWindow(Gtk.ApplicationWindow):
         self.btn_bookmark.set_tooltip_text("Đánh dấu trang (Ctrl+D)")
         self.btn_bookmark.connect("clicked", lambda _b: self._toggle_bookmark())
         self.omnibox_wrap.pack_end(self.btn_bookmark, False, False, 0)
+        self.omnibox_wrap.pack_end(self.btn_zoom_pill, False, False, 0)
 
         tb.pack_start(self.omnibox_wrap, True, True, 8)
 
@@ -593,6 +627,22 @@ class FoneWindow(Gtk.ApplicationWindow):
         tb.pack_start(self.btn_shield, False, False, 0)
         tb.pack_start(self.btn_downloads, False, False, 0)
         tb.pack_start(self.btn_menu, False, False, 0)
+
+        # ---- 2B. THANH DẤU TRANG (BOOKMARKS BAR CHUẨN FIREFOX — Ctrl+Shift+B) ----
+        self.bookmarks_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
+        self.bookmarks_bar.get_style_context().add_class("fone-bm-bar")
+        self.bookmarks_bar.set_no_show_all(True)
+        bm_scroll = Gtk.ScrolledWindow()
+        bm_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
+        bm_scroll.set_overlay_scrolling(True)
+        bm_scroll.set_hexpand(True)
+        self.bookmarks_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
+        bm_scroll.add(self.bookmarks_box)
+        self.bookmarks_bar.pack_start(bm_scroll, True, True, 0)
+        bm_scroll.show_all()
+        root.pack_start(self.bookmarks_bar, False, False, 0)
+        self.refresh_bookmarks_bar()
+        self._sync_bookmarks_bar_visibility()
 
         # ---- 3. THANH TIẾN TRÌNH MẢNH 2px ----
         self.progress_bar = Gtk.ProgressBar()
@@ -706,8 +756,29 @@ class FoneWindow(Gtk.ApplicationWindow):
         if ctrl and key in (Gdk.KEY_d, Gdk.KEY_D):
             self._toggle_bookmark()
             return True
+        if ctrl and shift and key in (Gdk.KEY_b, Gdk.KEY_B):
+            self._set_show_bookmarks_bar(not bool(self.config.get("show_bookmarks_bar", True)))
+            return True
+        if ctrl and not shift and key in (Gdk.KEY_h, Gdk.KEY_H):
+            self._show_library_popover(self.btn_bookmark, initial_page=1)
+            return True
         if ctrl and shift and key in (Gdk.KEY_h, Gdk.KEY_H):
             self.hibernate_background_tabs(notify=True)
+            return True
+        if ctrl and not shift and key in (Gdk.KEY_p, Gdk.KEY_P):
+            self._print_current_page()
+            return True
+        if ctrl and shift and key in (Gdk.KEY_i, Gdk.KEY_I):
+            tab = self.current_tab()
+            if tab and tab.webview:
+                tab.webview.get_inspector().show()
+            return True
+        if ctrl and not shift and Gdk.KEY_1 <= key <= Gdk.KEY_9 and self.tabs:
+            idx = (len(self.tabs) - 1) if key == Gdk.KEY_9 else min(key - Gdk.KEY_1, len(self.tabs) - 1)
+            self.select_tab(self.tabs[idx])
+            return True
+        if key == Gdk.KEY_F11:
+            self._toggle_fullscreen()
             return True
         if ctrl and shift and key in (Gdk.KEY_n, Gdk.KEY_N):
             self.app_ref.open_new_window(is_private=True)
@@ -924,6 +995,14 @@ class FoneWindow(Gtk.ApplicationWindow):
             else:
                 sc.remove_class("accent-on")
 
+        # Đồng bộ chỉ báo thu phóng chuẩn Firefox
+        pct = int(round(tab.zoom_level * 100))
+        if pct != 100:
+            self.btn_zoom_pill.set_label(f"{pct}%")
+            self.btn_zoom_pill.show()
+        else:
+            self.btn_zoom_pill.hide()
+
     def update_progress(self, fraction: float, loading: bool) -> None:
         if loading and 0.0 < fraction < 1.0:
             self.progress_bar.set_fraction(fraction)
@@ -1025,7 +1104,7 @@ class FoneWindow(Gtk.ApplicationWindow):
         pop = Gtk.Popover.new(button)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
         box.set_border_width(8)
-        box.set_size_request(230, -1)
+        box.set_size_request(248, -1)
 
         def add_item(label: str, cb) -> None:
             btn = Gtk.Button(label=label)
@@ -1037,19 +1116,199 @@ class FoneWindow(Gtk.ApplicationWindow):
 
         add_item("Tab mới  (Ctrl+T)", lambda: (self.open_tab("fone://newtab", switch=True), self.url_entry.grab_focus()))
         add_item("Cửa sổ Ẩn danh  (Ctrl+Shift+N)", lambda: self.app_ref.open_new_window(is_private=True))
-        add_item("Mở lại tab vừa đóng", self.reopen_last_closed_tab)
+        add_item("Mở lại tab vừa đóng  (Ctrl+Shift+T)", self.reopen_last_closed_tab)
         box.pack_start(Gtk.Separator(), False, False, 3)
-        add_item("Bookmark & Lịch sử", lambda: self._show_library_popover(self.btn_bookmark))
+
+        # Hàng điều khiển Thu phóng chuẩn Firefox: [ - ]  100%  [ + ]  [ ⛶ ]
+        cur_tab = self.current_tab()
+        cur_pct = int(round((cur_tab.zoom_level if cur_tab else 1.0) * 100))
+        zrow = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        zrow.set_border_width(4)
+        zrow.pack_start(Gtk.Label(label="Thu phóng", xalign=0.0), True, True, 2)
+        btn_zm = Gtk.Button(label="−")
+        btn_zm.get_style_context().add_class("fone-pop-zoom-btn")
+        btn_z0 = Gtk.Button(label=f"{cur_pct}%")
+        btn_z0.get_style_context().add_class("fone-pop-zoom-btn")
+        btn_zp = Gtk.Button(label="+")
+        btn_zp.get_style_context().add_class("fone-pop-zoom-btn")
+
+        def refresh_zoom_lbl() -> None:
+            t = self.current_tab()
+            btn_z0.set_label(f"{int(round((t.zoom_level if t else 1.0) * 100))}%")
+
+        btn_zm.connect("clicked", lambda _b: (self._adjust_zoom(-0.1), refresh_zoom_lbl()))
+        btn_z0.connect("clicked", lambda _b: (self._reset_zoom(), refresh_zoom_lbl()))
+        btn_zp.connect("clicked", lambda _b: (self._adjust_zoom(0.1), refresh_zoom_lbl()))
+        zrow.pack_end(btn_zp, False, False, 0)
+        zrow.pack_end(btn_z0, False, False, 0)
+        zrow.pack_end(btn_zm, False, False, 0)
+        box.pack_start(zrow, False, False, 0)
+
+        box.pack_start(Gtk.Separator(), False, False, 3)
+        bm_bar_on = bool(self.config.get("show_bookmarks_bar", True))
+        add_item(
+            ("Ẩn thanh dấu trang  (Ctrl+Shift+B)" if bm_bar_on else "Hiện thanh dấu trang  (Ctrl+Shift+B)"),
+            lambda: self._set_show_bookmarks_bar(not bm_bar_on),
+        )
+        add_item("Bookmark & Lịch sử  (Ctrl+H)", lambda: self._show_library_popover(self.btn_bookmark))
         add_item("Tìm trong trang  (Ctrl+F)", self._show_find_bar)
+        add_item("In trang / Xuất PDF  (Ctrl+P)", self._print_current_page)
+        add_item("Toàn màn hình  (F11)", self._toggle_fullscreen)
         dark_label = "Chuyển giao diện Sáng" if self.config.get("dark_mode", True) else "Chuyển giao diện Tối"
         add_item(dark_label, self._toggle_dark_mode)
         box.pack_start(Gtk.Separator(), False, False, 3)
+        add_item("Công cụ nhà phát triển  (F12)", self._open_devtools)
         add_item("Cài đặt Fone…", self._open_settings_dialog)
         add_item(f"Kiểm tra cập nhật (v{__version__})", lambda: self._check_updates_interactive(self))
 
         pop.add(box)
         box.show_all()
         pop.popup()
+
+    def _toggle_fullscreen(self) -> None:
+        if self._is_fullscreen:
+            self.unfullscreen()
+            self._is_fullscreen = False
+        else:
+            self.fullscreen()
+            self._is_fullscreen = True
+
+    def _print_current_page(self) -> None:
+        tab = self.current_tab()
+        if not tab or not tab.webview:
+            return
+        try:
+            op = WebKit2.PrintOperation.new(tab.webview)
+            op.run_dialog(self)
+        except Exception as exc:
+            self.show_floating_hint(f"Không mở được hộp thoại in: {exc}")
+
+    def _open_devtools(self) -> None:
+        tab = self.current_tab()
+        if tab and tab.webview:
+            tab.webview.get_inspector().show()
+
+    def _show_tab_context_menu(self, tab: BrowserTab, event: Gdk.EventButton) -> None:
+        menu = Gtk.Menu()
+
+        def add_mi(label: str, cb, sensitive: bool = True) -> None:
+            mi = Gtk.MenuItem(label=label)
+            mi.set_sensitive(sensitive)
+            mi.connect("activate", lambda _m: cb())
+            menu.append(mi)
+
+        add_mi("Tải lại tab", lambda: (tab.wake() if tab.hibernated else (tab.webview.reload() if tab.webview and not is_internal_url(tab.url) else tab.load_url(tab.url))))
+        add_mi("Nhân bản tab", lambda: self.open_tab(tab.url, title=tab.title, switch=True))
+        add_mi("Bỏ ghim tab" if tab.pinned else "Ghim tab", lambda: self._toggle_pin_tab(tab))
+        if tab is not self.current_tab() and not tab.hibernated:
+            add_mi("Ngủ đông tab này (tiết kiệm RAM)", lambda: (tab.hibernate(), self.show_floating_hint("Đã ngủ đông tab nền.")))
+        menu.append(Gtk.SeparatorMenuItem())
+
+        idx = self.tabs.index(tab) if tab in self.tabs else -1
+        has_others = any((t is not tab and not t.pinned) for t in self.tabs)
+        has_right = idx >= 0 and any(not t.pinned for t in self.tabs[idx + 1 :])
+        add_mi("Đóng các tab khác", lambda: self._close_other_tabs(tab), sensitive=has_others)
+        add_mi("Đóng các tab bên phải", lambda: self._close_tabs_to_right(tab), sensitive=has_right)
+        add_mi("Mở lại tab vừa đóng", self.reopen_last_closed_tab, sensitive=bool(self.closed_tabs))
+        if not tab.pinned:
+            menu.append(Gtk.SeparatorMenuItem())
+            add_mi("Đóng tab", lambda: self.close_tab(tab))
+
+        menu.show_all()
+        menu.popup_at_pointer(event)
+
+    def _toggle_pin_tab(self, tab: BrowserTab) -> None:
+        tab.set_pinned(not tab.pinned)
+        # Sắp xếp lại: tab ghim nằm ở đầu dải tab
+        pinned_tabs = [t for t in self.tabs if t.pinned]
+        normal_tabs = [t for t in self.tabs if not t.pinned]
+        self.tabs = pinned_tabs + normal_tabs
+        for pos, t in enumerate(self.tabs):
+            self.tabs_box.reorder_child(t.tab_widget, pos)
+        self.tabs_box.reorder_child(self.btn_add_tab, len(self.tabs))
+
+    def _close_other_tabs(self, keep: BrowserTab) -> None:
+        targets = [t for t in list(self.tabs) if t is not keep and not t.pinned]
+        for t in targets:
+            self.close_tab(t)
+
+    def _close_tabs_to_right(self, tab: BrowserTab) -> None:
+        if tab not in self.tabs:
+            return
+        idx = self.tabs.index(tab)
+        targets = [t for t in list(self.tabs[idx + 1 :]) if not t.pinned]
+        for t in targets:
+            self.close_tab(t)
+
+    def _sync_bookmarks_bar_visibility(self) -> None:
+        if bool(self.config.get("show_bookmarks_bar", True)):
+            self.bookmarks_bar.show()
+        else:
+            self.bookmarks_bar.hide()
+
+    def _set_show_bookmarks_bar(self, enabled: bool) -> None:
+        self.config["show_bookmarks_bar"] = bool(enabled)
+        save_config(self.config)
+        self._sync_bookmarks_bar_visibility()
+        self.show_floating_hint("Đã hiện thanh dấu trang (Ctrl+Shift+B)." if enabled else "Đã ẩn thanh dấu trang (Ctrl+Shift+B).")
+
+    def refresh_bookmarks_bar(self) -> None:
+        for child in list(self.bookmarks_box.get_children()):
+            self.bookmarks_box.remove(child)
+            child.destroy()
+
+        saved = self.storage.list_bookmarks(24)
+        items = saved if saved else self.config.get("quick_links", [])[:6]
+        is_saved = bool(saved)
+
+        for item in items:
+            url = str(item.get("url") or "")
+            title = str(item.get("title") or display_host(url))
+            short = title if len(title) <= 22 else title[:21] + "…"
+            btn = Gtk.Button(label=short)
+            btn.set_relief(Gtk.ReliefStyle.NONE)
+            btn.get_style_context().add_class("fone-bm-item")
+            btn.set_tooltip_text(f"{title}\n{url}")
+
+            def on_press(_w, ev: Gdk.EventButton, u=url, saved_flag=is_saved) -> bool:
+                if ev.button == 2:
+                    self.open_tab(u, switch=True)
+                    return True
+                if ev.button == 3:
+                    m = Gtk.Menu()
+                    mi1 = Gtk.MenuItem(label="Mở trong tab mới")
+                    mi1.connect("activate", lambda _x: self.open_tab(u, switch=True))
+                    m.append(mi1)
+                    if saved_flag:
+                        mi2 = Gtk.MenuItem(label="Xóa khỏi thanh dấu trang")
+                        mi2.connect("activate", lambda _x: self._remove_bookmark_url(u))
+                        m.append(mi2)
+                    m.show_all()
+                    m.popup_at_pointer(ev)
+                    return True
+                return False
+
+            btn.connect("clicked", lambda _b, u=url: self._navigate_current(u))
+            btn.connect("button-press-event", on_press)
+            self.bookmarks_box.pack_start(btn, False, False, 0)
+
+        if not is_saved:
+            hint = Gtk.Label(label="· Bấm ★ để ghim trang vào đây")
+            hint.get_style_context().add_class("fone-bm-hint")
+            self.bookmarks_box.pack_start(hint, False, False, 4)
+
+        self.bookmarks_box.show_all()
+
+    def _remove_bookmark_url(self, url: str) -> None:
+        if url in self._bookmark_urls:
+            self.storage.toggle_bookmark(url, "")
+            self._bookmark_urls.discard(url)
+            self.refresh_bookmarks_bar()
+            self.refresh_url_completions()
+            cur = self.current_tab()
+            if cur:
+                self.sync_toolbar(cur)
+            self.show_floating_hint("Đã xóa khỏi thanh dấu trang.")
 
     def _toggle_dark_mode(self) -> None:
         nxt = not bool(self.config.get("dark_mode", True))
@@ -1180,11 +1439,12 @@ class FoneWindow(Gtk.ApplicationWindow):
             self._bookmark_urls.add(tab.url)
         else:
             self._bookmark_urls.discard(tab.url)
+        self.refresh_bookmarks_bar()
         self.refresh_url_completions()
         self.sync_toolbar(tab)
-        self.show_floating_hint("Đã lưu vào Bookmark." if added else "Đã bỏ khỏi Bookmark.")
+        self.show_floating_hint("Đã lưu vào thanh dấu trang." if added else "Đã bỏ khỏi dấu trang.")
 
-    def _show_library_popover(self, button: Gtk.Widget) -> None:
+    def _show_library_popover(self, button: Gtk.Widget, initial_page: int = 0) -> None:
         pop = Gtk.Popover.new(button)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         box.set_border_width(10)
@@ -1228,6 +1488,8 @@ class FoneWindow(Gtk.ApplicationWindow):
         box.pack_start(nb, True, True, 0)
         pop.add(box)
         box.show_all()
+        if initial_page in (0, 1):
+            nb.set_current_page(initial_page)
         pop.popup()
 
     # ---- Tìm kiếm trong trang & Zoom ----
@@ -1269,6 +1531,7 @@ class FoneWindow(Gtk.ApplicationWindow):
             return
         tab.zoom_level = max(0.5, min(2.5, round(tab.zoom_level + delta, 2)))
         tab.webview.set_zoom_level(tab.zoom_level)
+        self.sync_toolbar(tab)
         self.show_floating_hint(f"Thu phóng: {int(tab.zoom_level * 100)}%")
 
     def _reset_zoom(self) -> None:
@@ -1277,6 +1540,7 @@ class FoneWindow(Gtk.ApplicationWindow):
             return
         tab.zoom_level = 1.0
         tab.webview.set_zoom_level(1.0)
+        self.sync_toolbar(tab)
         self.show_floating_hint("Thu phóng: 100%")
 
     # ---- Quản lý Tải xuống ----
@@ -1409,6 +1673,10 @@ class FoneWindow(Gtk.ApplicationWindow):
         chk_ram.set_active(bool(self.config.get("show_ram_badge", False)))
         area.pack_start(chk_ram, False, False, 0)
 
+        chk_bmbar = Gtk.CheckButton(label="Hiển thị thanh dấu trang (Bookmarks Bar · Ctrl+Shift+B)")
+        chk_bmbar.set_active(bool(self.config.get("show_bookmarks_bar", True)))
+        area.pack_start(chk_bmbar, False, False, 0)
+
         btn_upd = Gtk.Button(label=f"Kiểm tra cập nhật (hiện tại v{__version__})")
         btn_upd.connect("clicked", lambda _b: self._check_updates_interactive(dlg))
         area.pack_start(btn_upd, False, False, 4)
@@ -1424,6 +1692,7 @@ class FoneWindow(Gtk.ApplicationWindow):
             self.config["restore_session"] = chk_sess.get_active()
             self.config["dark_mode"] = chk_dark.get_active()
             self.config["show_ram_badge"] = chk_ram.get_active()
+            self.config["show_bookmarks_bar"] = chk_bmbar.get_active()
             save_config(self.config)
 
             sc = self.get_style_context()
@@ -1432,6 +1701,7 @@ class FoneWindow(Gtk.ApplicationWindow):
             else:
                 sc.remove_class("fone-dark")
             self._sync_ram_badge_visibility()
+            self._sync_bookmarks_bar_visibility()
             if self.config["show_ram_badge"]:
                 self._trigger_ram_measure_async()
 

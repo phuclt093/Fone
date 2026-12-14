@@ -1,21 +1,21 @@
 {
-  "version": "0.1.6",
-  "tag_name": "v0.1.6",
-  "html_url": "https://github.com/phuclt093/Fone/releases/tag/v0.1.6",
-  "notes": "Tăng tốc độ phản hồi & cuộn mượt 60fps: đưa đo RAM ra luồng nền 0ms chặn UI, bỏ hạ ưu tiên CPU tab đang mở, khôi phục cache trình duyệt + GPU tăng tốc và nới ngưỡng dọn RAM hợp lý.",
-  "published_at": "2026-12-14T06:52:00Z",
+  "version": "0.1.7",
+  "tag_name": "v0.1.7",
+  "html_url": "https://github.com/phuclt093/Fone/releases/tag/v0.1.7",
+  "notes": "Căn chuẩn lề title bar kiểu Firefox Proton, thêm thanh Dấu trang (Bookmarks Bar, Ctrl+Shift+B), menu chuột phải trên tab (Ghim, Nhân bản, Đóng các tab khác), nút thu phóng trên thanh địa chỉ và bộ phím tắt chuẩn Firefox (Ctrl+1..9, Ctrl+H, Ctrl+P, F11).",
+  "published_at": "2026-12-14T07:25:00Z",
   "assets": [
     {
-      "name": "Fone-Setup-0.1.6.exe",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.6/Fone-Setup-0.1.6.exe"
+      "name": "Fone-Setup-0.1.7.exe",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.7/Fone-Setup-0.1.7.exe"
     },
     {
-      "name": "Fone-Portable-0.1.6-win64.zip",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.6/Fone-Portable-0.1.6-win64.zip"
+      "name": "Fone-Portable-0.1.7-win64.zip",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.7/Fone-Portable-0.1.7-win64.zip"
     },
     {
-      "name": "fone_0.1.6_amd64.deb",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.6/fone_0.1.6_amd64.deb"
+      "name": "fone_0.1.7_amd64.deb",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.7/fone_0.1.7_amd64.deb"
     }
   ]
 }
