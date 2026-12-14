@@ -1,0 +1,75 @@
+name: Build & Release Fone Browser Installers
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cài công cụ kiểm định desktop file
+        run: sudo apt-get update && sudo apt-get install -y desktop-file-utils
+      - name: Kiểm thử lõi Fone (Linux)
+        run: make test
+      - name: Đóng gói bộ cài nhấp đúp .deb (Ubuntu / Mint / Debian)
+        env:
+          FONE_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
+        run: |
+          VER="${FONE_VERSION#v}"
+          if [ -n "$VER" ]; then
+            FONE_VERSION="$VER" bash packaging/linux/build-deb.sh
+          else
+            bash packaging/linux/build-deb.sh
+          fi
+          dpkg-deb --info dist/fone_*.deb
+          dpkg-deb --contents dist/fone_*.deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fone-linux-deb
+          path: dist/fone_*.deb
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Biên dịch & Đóng gói bộ cài nhấp đúp Windows (.exe)
+        shell: pwsh
+        run: |
+          $ver = "${{ github.ref_name }}"
+          if ($ver.StartsWith("v")) {
+            $ver = $ver.Substring(1)
+            .\scripts\build-windows.ps1 -Version $ver
+          } else {
+            .\scripts\build-windows.ps1
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fone-windows-installer
+          path: |
+            dist/Fone-Setup-*.exe
+            dist/Fone-Portable-*.zip
+
+  release:
+    needs: [linux, windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-files
+          merge-multiple: true
+      - name: Xuất bản GitHub Release (Windows & Linux)
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-files/*
+          body: |
+            ## Bộ cài nhấp đúp Fone Browser (Miễn phí — Giấy phép MIT)
+            - **Windows 10/11 (64-bit):** Tải `Fone-Setup-*.exe`, nhấp đúp → Next → Install (hoặc dùng bản `Fone-Portable-*-win64.zip`).
+            - **Ubuntu / Linux Mint / Debian:** Tải `fone_*_amd64.deb`, nhấp đúp → bấm **Install**.

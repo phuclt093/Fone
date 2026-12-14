@@ -1,0 +1,247 @@
+/* Giao diện GTK3 hiện đại, gọn nhẹ cho Fone Browser */
+
+window.fone-window {
+  background-color: #f8fafc;
+  color: #0f172a;
+}
+
+window.fone-window.fone-dark {
+  background-color: #0f172a;
+  color: #e2e8f0;
+}
+
+window.fone-window.fone-private .fone-toolbar {
+  background-color: #312e81;
+  color: #eef2ff;
+  border-bottom-color: #4338ca;
+}
+
+.fone-toolbar {
+  padding: 6px 8px;
+  background-color: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.fone-dark .fone-toolbar {
+  background-color: #1e293b;
+  border-bottom-color: #334155;
+}
+
+.fone-nav-btn {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 2px 7px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.fone-nav-btn:hover {
+  background-color: rgba(37, 99, 235, 0.1);
+  border-color: rgba(37, 99, 235, 0.22);
+}
+
+.fone-dark .fone-nav-btn {
+  color: #e2e8f0;
+}
+
+.fone-private .fone-nav-btn {
+  color: #eef2ff;
+}
+
+.fone-url-entry {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background-color: #f1f5f9;
+  color: #0f172a;
+  font-size: 13.5px;
+}
+
+.fone-url-entry:focus {
+  border-color: #2563eb;
+  background-color: #ffffff;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.18);
+}
+
+.fone-dark .fone-url-entry {
+  background-color: #0f172a;
+  border-color: #334155;
+  color: #f8fafc;
+}
+
+.fone-dark .fone-url-entry:focus {
+  border-color: #38bdf8;
+  background-color: #0f172a;
+}
+
+.fone-pill-btn {
+  min-height: 28px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background-color: #f1f5f9;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.fone-pill-btn:hover {
+  border-color: #2563eb;
+  color: #1d4ed8;
+}
+
+.fone-dark .fone-pill-btn {
+  background-color: #0f172a;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+.fone-pill-on {
+  background-color: rgba(14, 165, 233, 0.14);
+  border-color: rgba(14, 165, 233, 0.5);
+  color: #0369a1;
+}
+
+.fone-dark .fone-pill-on {
+  background-color: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #7dd3fc;
+}
+
+.fone-ram-ok {
+  color: #15803d;
+  border-color: rgba(22, 163, 74, 0.35);
+  background-color: rgba(22, 163, 74, 0.08);
+}
+
+.fone-dark .fone-ram-ok {
+  color: #86efac;
+  border-color: rgba(74, 222, 128, 0.35);
+  background-color: rgba(22, 163, 74, 0.16);
+}
+
+.fone-ram-warn {
+  color: #b45309;
+  border-color: rgba(217, 119, 6, 0.4);
+  background-color: rgba(245, 158, 11, 0.12);
+}
+
+.fone-dark .fone-ram-warn {
+  color: #fcd34d;
+}
+
+.fone-ram-high {
+  color: #b91c1c;
+  border-color: rgba(220, 38, 38, 0.45);
+  background-color: rgba(239, 68, 68, 0.12);
+}
+
+.fone-dark .fone-ram-high {
+  color: #fca5a5;
+}
+
+.fone-progress {
+  min-height: 2px;
+}
+
+.fone-progress trough {
+  min-height: 2px;
+  border: none;
+  background-color: transparent;
+}
+
+.fone-progress progress {
+  min-height: 2px;
+  border: none;
+  background-image: linear-gradient(90deg, #0ea5e9, #2563eb);
+}
+
+.fone-notebook header {
+  background-color: #e2e8f0;
+  border-bottom: 1px solid #cbd5e1;
+  padding: 2px 4px 0 4px;
+}
+
+.fone-dark .fone-notebook header {
+  background-color: #0b1220;
+  border-bottom-color: #1e293b;
+}
+
+.fone-notebook tab {
+  padding: 4px 8px;
+  margin-right: 2px;
+  border-radius: 8px 8px 0 0;
+  background-color: transparent;
+  border: 1px solid transparent;
+  min-height: 26px;
+}
+
+.fone-notebook tab:checked {
+  background-color: #ffffff;
+  border-color: #cbd5e1;
+  border-bottom-color: #ffffff;
+}
+
+.fone-dark .fone-notebook tab:checked {
+  background-color: #1e293b;
+  border-color: #334155;
+  border-bottom-color: #1e293b;
+}
+
+.fone-tab-hibernated {
+  opacity: 0.62;
+  font-style: italic;
+}
+
+.fone-tab-close {
+  min-width: 18px;
+  min-height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  font-size: 11px;
+}
+
+.fone-tab-close:hover {
+  background-color: rgba(239, 68, 68, 0.16);
+  color: #dc2626;
+}
+
+.fone-findbar {
+  padding: 5px 10px;
+  background-color: #f1f5f9;
+  border-top: 1px solid #cbd5e1;
+}
+
+.fone-dark .fone-findbar {
+  background-color: #1e293b;
+  border-top-color: #334155;
+}
+
+.fone-hibernated-box {
+  background-color: #f8fafc;
+}
+
+.fone-dark .fone-hibernated-box {
+  background-color: #0f172a;
+}
+
+.fone-status-strip {
+  padding: 2px 10px;
+  font-size: 11.5px;
+  background-color: #f1f5f9;
+  color: #475569;
+  border-top: 1px solid #e2e8f0;
+}
+
+.fone-dark .fone-status-strip {
+  background-color: #0b1220;
+  color: #94a3b8;
+  border-top-color: #1e293b;
+}

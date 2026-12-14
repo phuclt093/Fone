@@ -1,0 +1,156 @@
+"""Kiểm thử lõi Fone Browser (URL, SQLite Storage, AdBlock rules, RAM monitor, Start Page)."""
+
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from fone_browser.adblock import build_content_blocker_json, build_content_blocker_rules
+from fone_browser.config import DEFAULT_CONFIG, load_config, save_config
+from fone_browser.ram_monitor import measure_browser_memory
+from fone_browser.start_page import render_newtab_html
+from fone_browser.storage import BrowserStorage
+from fone_browser import updater
+from fone_browser.url_utils import display_host, is_internal_url, normalize_input
+
+
+class TestUrlUtils(unittest.TestCase):
+    def test_normalize_domain_and_urls(self) -> None:
+        self.assertEqual(normalize_input(""), "fone://newtab")
+        self.assertEqual(normalize_input("fone://newtab"), "fone://newtab")
+        self.assertEqual(normalize_input("https://github.com/phuclt093"), "https://github.com/phuclt093")
+        self.assertEqual(normalize_input("vnexpress.net"), "https://vnexpress.net")
+        self.assertEqual(normalize_input("localhost:3000/test"), "http://localhost:3000/test")
+        self.assertEqual(normalize_input("127.0.0.1:4781"), "http://127.0.0.1:4781")
+
+    def test_normalize_search_queries(self) -> None:
+        q = normalize_input("thời tiết hôm nay", search_engine="google")
+        self.assertTrue(q.startswith("https://www.google.com/search?q="))
+        ddg = normalize_input("rust browser", search_engine="duckduckgo")
+        self.assertTrue(ddg.startswith("https://duckduckgo.com/?q="))
+
+    def test_display_host_and_internal(self) -> None:
+        self.assertEqual(display_host("https://www.github.com/abc"), "github.com")
+        self.assertEqual(display_host("fone://newtab"), "Tab mới")
+        self.assertTrue(is_internal_url("fone://newtab"))
+        self.assertFalse(is_internal_url("https://example.com"))
+
+
+class TestStorageAndConfig(unittest.TestCase):
+    def test_config_roundtrip(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            cfg = load_config(d)
+            self.assertEqual(cfg["search_engine"], DEFAULT_CONFIG["search_engine"])
+            cfg["hibernate_minutes"] = 3
+            cfg["dark_mode"] = True
+            save_config(cfg, d)
+            reloaded = load_config(d)
+            self.assertEqual(reloaded["hibernate_minutes"], 3)
+            self.assertTrue(reloaded["dark_mode"])
+
+    def test_sqlite_history_bookmarks_and_session(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            st = BrowserStorage(Path(tmp) / "test.db")
+            try:
+                st.record_visit("https://github.com", "GitHub")
+                st.record_visit("https://github.com", "GitHub Home")
+                hist = st.recent_history(10)
+                self.assertEqual(len(hist), 1)
+                self.assertEqual(hist[0]["visit_count"], 2)
+                self.assertEqual(hist[0]["title"], "GitHub Home")
+
+                self.assertFalse(st.is_bookmarked("https://github.com"))
+                self.assertTrue(st.toggle_bookmark("https://github.com", "GitHub"))
+                self.assertTrue(st.is_bookmarked("https://github.com"))
+
+                sugg = st.search_suggestions("git")
+                self.assertEqual(len(sugg), 1)
+                self.assertEqual(sugg[0]["is_bookmark"], 1)
+
+                st.save_session(
+                    [
+                        {"url": "https://github.com", "title": "GitHub", "active": True},
+                        {"url": "https://vi.wikipedia.org", "title": "Wikipedia", "active": False},
+                    ]
+                )
+                sess = st.load_session()
+                self.assertEqual(len(sess), 2)
+                self.assertEqual(sess[0]["active"], 1)
+                self.assertEqual(sess[1]["url"], "https://vi.wikipedia.org")
+            finally:
+                st.close()
+
+
+class TestAdBlockAndRamAndStartPage(unittest.TestCase):
+    def test_content_blocker_json_valid(self) -> None:
+        rules = build_content_blocker_rules()
+        self.assertGreaterEqual(len(rules), 20)
+        raw = build_content_blocker_json()
+        parsed = json.loads(raw.decode("utf-8"))
+        self.assertEqual(len(parsed), len(rules))
+        for r in parsed:
+            self.assertIn("trigger", r)
+            self.assertIn("action", r)
+
+    def test_ram_monitor(self) -> None:
+        snap = measure_browser_memory()
+        self.assertGreater(snap.total_mb, 0.0)
+        self.assertGreaterEqual(snap.ui_mb, 0.0)
+        self.assertGreaterEqual(len(snap.pids), 1)
+
+    def test_start_page_renders_html(self) -> None:
+        html_doc = render_newtab_html(
+            quick_links=[{"title": "GitHub", "url": "https://github.com"}],
+            bookmarks=[{"title": "OffitPod", "url": "https://offitpod.pages.dev"}],
+            dark_mode=True,
+            hibernated_count=2,
+            ram_mb=92.4,
+        )
+        self.assertIn("<!doctype html>", html_doc)
+        self.assertIn("Fone", html_doc)
+        self.assertIn("92 MB", html_doc)
+        self.assertIn("OffitPod", html_doc)
+
+    def test_updater_semver_and_fallback(self) -> None:
+        self.assertEqual(updater.compare_versions("0.2.0", "0.1.0"), 1)
+        self.assertEqual(updater.compare_versions("v0.1.0", "0.1.0"), 0)
+        self.assertEqual(updater.compare_versions("0.0.9", "0.1.0"), -1)
+        asset = updater.select_linux_deb_asset(
+            [
+                {"name": "Fone-Setup-0.2.0.exe", "browser_download_url": "https://x/a.exe", "size": 10},
+                {"name": "fone_0.2.0_amd64.deb", "browser_download_url": "https://x/a.deb", "size": 20},
+            ],
+            arch="amd64",
+        )
+        self.assertIsNotNone(asset)
+        self.assertEqual(asset["name"], "fone_0.2.0_amd64.deb")
+
+        orig = updater._fetch_json
+        try:
+            def fake_fetch(url, ua, acc, to):
+                if "api.github.com" in url:
+                    raise RuntimeError("HTTP 403 rate limit")
+                return {
+                    "version": "0.2.0",
+                    "html_url": "https://fone-browser.pages.dev/download.html",
+                    "assets": [{"name": "fone_0.2.0_amd64.deb", "browser_download_url": "https://x/fb.deb"}],
+                }
+            updater._fetch_json = fake_fetch
+            res = updater.fetch_latest_release(current_version="0.1.0", arch="amd64")
+            self.assertTrue(res["update_available"])
+            self.assertEqual(res["latest_version"], "0.2.0")
+            self.assertEqual(res["asset"]["name"], "fone_0.2.0_amd64.deb")
+        finally:
+            updater._fetch_json = orig
+
+
+if __name__ == "__main__":
+    unittest.main()

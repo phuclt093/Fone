@@ -1,0 +1,14 @@
+#!/usr/bin/env python3
+"""Khởi chạy Fone Browser — Trình duyệt siêu nhẹ tối ưu RAM & tốc độ."""
+
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from fone_browser.app import main  # noqa: E402
+
+if __name__ == "__main__":
+    raise SystemExit(main())

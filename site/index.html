@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fone — Trình duyệt web siêu nhẹ, tối ưu RAM &amp; tốc độ</title>
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="stylesheet" href="site-pages.css" />
+</head>
+<body>
+  <nav class="suite" aria-label="Bộ công cụ Pod">
+    <a href="https://offitpod.pages.dev">OffitPod</a>
+    <a href="https://snappod.pages.dev">SnapPod</a>
+    <a href="https://keypod.pages.dev">KeyPod</a>
+    <a class="on" href="index.html">Fone</a>
+  </nav>
+
+  <header class="top">
+    <a class="brand" href="index.html">
+      <img src="icon.svg" alt="" width="28" height="28" />
+      <span>Fone</span>
+    </a>
+    <nav class="nav">
+      <a href="#tinh-nang" class="hide-sm">Tính năng</a>
+      <a href="#toi-uu" class="hide-sm">Tối ưu RAM</a>
+      <a href="huong-dan.html">Hướng dẫn</a>
+      <a href="download.html" class="btn-nav">Tải về</a>
+    </nav>
+  </header>
+
+  <div class="hero-band">
+    <section class="hero">
+      <div>
+        <p class="kicker"><span class="kicker-dot"></span>Siêu nhẹ · Tự ngủ đông tab · Chặn quảng cáo gốc</p>
+        <h1>Trình duyệt lướt web siêu nhẹ, mở nhiều tab không giật máy</h1>
+        <p class="sub">Fone chạy trực tiếp trên nhân web có sẵn của hệ điều hành (WebView2 trên Windows, WebKitGTK trên Linux) — không cồng kềnh, tự ngủ đông tab nền để giải phóng RAM và chặn quảng cáo ngay tầng mạng.</p>
+        <div class="row">
+          <a class="btn js-dl" href="download.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            <span>Tải Fone</span>
+          </a>
+          <a class="btn ghost" href="huong-dan.html">Xem hướng dẫn</a>
+        </div>
+        <div class="hero-meta">
+          <span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>
+            Gọn nhẹ (~2 MB Windows / ~25 KB Linux)
+          </span>
+          <span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>
+            Tự ngủ đông tab nền giải phóng RAM
+          </span>
+          <span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>
+            Chặn quảng cáo &amp; tracker gốc
+          </span>
+        </div>
+      </div>
+
+      <aside class="preview-stage" aria-label="Minh họa trình duyệt Fone">
+        <div class="fone-demo-tabs" id="demoTabs">
+          <button type="button" class="fone-dtab active" data-idx="0">Chipmunk Chart</button>
+          <button type="button" class="fone-dtab" data-idx="1">YouTube</button>
+          <button type="button" class="fone-dtab" data-idx="2">GitHub</button>
+          <button type="button" class="fone-dtab" data-idx="3">Báo điện tử</button>
+        </div>
+        <div class="fone-demo-bar">
+          <div class="fone-demo-url" id="demoUrl">https://lt-chipmunkt.pages.dev</div>
+          <button type="button" class="fone-demo-pill on" id="demoAdBtn">🛡 AdBlock</button>
+          <button type="button" class="fone-demo-pill ram-ok" id="demoHibBtn">💤 Dọn RAM</button>
+        </div>
+        <div class="fone-demo-body">
+          <div class="fone-demo-stats">
+            <span>RAM thực dùng: <strong id="demoRamTxt">148 MB</strong></span>
+            <span id="demoTabState">3 tab đang ngủ đông · 1 tab hoạt động</span>
+          </div>
+          <div class="fone-ram-meter">
+            <div class="fone-ram-fill" id="demoRamFill" style="width: 24%;"></div>
+          </div>
+          <p style="margin: 8px 0 0; font-size: 12.5px; color: #64748b;" id="demoNote">
+            Bấm <strong>💤 Dọn RAM</strong> hoặc đổi qua lại giữa các tab phía trên để xem Fone giải phóng bộ nhớ tức thì.
+          </p>
+        </div>
+        <div class="preview-foot">
+          <span>Dọn RAM nhanh <kbd>Ctrl+Shift+H</kbd> · Tab mới <kbd>Ctrl+T</kbd></span>
+          <span class="preview-chip">v0.1.0</span>
+        </div>
+      </aside>
+    </section>
+  </div>
+
+  <main class="wrap">
+    <section class="section" id="tinh-nang">
+      <div class="section-head">
+        <h2>Nhẹ máy, mở nhanh, lướt mượt mỗi ngày</h2>
+        <p class="sub">Loại bỏ toàn bộ dịch vụ nền cồng kềnh, chỉ giữ lại những gì giúp bạn mở web nhanh nhất và giữ máy mát mẻ nhất.</p>
+      </div>
+      <div class="grid">
+        <div class="card hoverable">
+          <div class="ico sky">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" />
+            </svg>
+          </div>
+          <h3>Tự ngủ đông tab nền</h3>
+          <p>Tab không xem sau vài phút (hoặc khi bấm <kbd>Ctrl+Shift+H</kbd>) sẽ hủy hẳn WebView khỏi RAM. Mở 30–50 tab nhưng chỉ tốn RAM của tab đang xem.</p>
+        </div>
+
+        <div class="card hoverable">
+          <div class="ico emerald">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+            </svg>
+          </div>
+          <h3>Chặn quảng cáo gốc</h3>
+          <p>Chặn quảng cáo &amp; tracker (cả quốc tế lẫn Việt Nam) ngay tầng mạng trước khi tải JS rác, giúp trang tải nhanh hơn và giảm 30–60% RAM.</p>
+        </div>
+
+        <div class="card hoverable">
+          <div class="ico indigo">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="4" y="4" width="16" height="16" rx="2" />
+              <rect x="9" y="9" width="6" height="6" />
+            </svg>
+          </div>
+          <h3>Không kéo giật hệ thống</h3>
+          <p>Hạ mức ưu tiên CPU cho tiến trình web nền và chặn video tự phát, giữ cho các ứng dụng khác trên máy luôn mượt mà.</p>
+        </div>
+
+        <div class="card hoverable">
+          <div class="ico amber">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7v5l3 3" />
+            </svg>
+          </div>
+          <h3>Đo RAM trực tiếp</h3>
+          <p>Xem ngay tổng lượng RAM thực tế Fone đang dùng trên thanh công cụ — bấm thẳng vào đó để giải phóng bộ nhớ tức thì.</p>
+        </div>
+
+        <div class="card hoverable">
+          <div class="ico teal">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+          </div>
+          <h3>Chế độ Siêu nhẹ &amp; Ẩn danh</h3>
+          <p>1 bấm tắt ảnh nặng khi đọc báo / mạng yếu (<kbd>⚡ Nhẹ</kbd>) và mở cửa sổ Ẩn danh (<kbd>Ctrl+Shift+N</kbd>) không lưu vết.</p>
+        </div>
+
+        <div class="card hoverable">
+          <div class="ico sky">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-9-9" />
+              <polyline points="22 4 12 14.01 9 11.01" />
+            </svg>
+          </div>
+          <h3>Gọn nhẹ &amp; Tự cập nhật</h3>
+          <p>Không nhúng Chromium 100 MB, cài không cần quyền Admin trên Windows, có sẵn nút kiểm tra &amp; cập nhật 1 chạm.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="toi-uu">
+      <div class="section-head">
+        <h2>So sánh kiến trúc gọn nhẹ</h2>
+        <p class="sub">Fone mượn thẳng nhân render hiện đại sẵn có trong Windows &amp; Linux nên tương thích tốt các trang web lớn mà bộ cài vẫn siêu nhỏ.</p>
+      </div>
+      <div class="card" style="overflow-x: auto;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
+          <thead>
+            <tr style="border-bottom: 2px solid var(--border); text-align: left;">
+              <th style="padding: 10px 8px;">Tiêu chí</th>
+              <th style="padding: 10px 8px; color: var(--accent);">Fone Browser</th>
+              <th style="padding: 10px 8px; color: var(--muted);">Trình duyệt truyền thống</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr style="border-bottom: 1px solid var(--border);">
+              <td style="padding: 10px 8px;"><strong>Bộ cài đặt</strong></td>
+              <td style="padding: 10px 8px;">~2 MB (Windows) · ~25 KB (Linux .deb)</td>
+              <td style="padding: 10px 8px; color: var(--muted);">100–350 MB</td>
+            </tr>
+            <tr style="border-bottom: 1px solid var(--border);">
+              <td style="padding: 10px 8px;"><strong>Tab nền nhàn rỗi</strong></td>
+              <td style="padding: 10px 8px;">Tự ngủ đông (0 MB WebView) + nút dọn 1 chạm</td>
+              <td style="padding: 10px 8px; color: var(--muted);">Thường giữ sống nhiều tiến trình tốn RAM</td>
+            </tr>
+            <tr style="border-bottom: 1px solid var(--border);">
+              <td style="padding: 10px 8px;"><strong>Chặn quảng cáo</strong></td>
+              <td style="padding: 10px 8px;">Tích hợp sẵn, lọc ngay tầng mạng</td>
+              <td style="padding: 10px 8px; color: var(--muted);">Phải cài thêm extension nặng</td>
+            </tr>
+            <tr>
+              <td style="padding: 10px 8px;"><strong>Tính năng thừa / telemetry</strong></td>
+              <td style="padding: 10px 8px;">Không có — sạch và tập trung lướt web</td>
+              <td style="padding: 10px 8px; color: var(--muted);">Nhiều dịch vụ chạy ngầm</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="cta">
+      <div>
+        <h2>Trải nghiệm trình duyệt nhẹ tênh trên máy bạn</h2>
+        <p>Tải Fone v0.1.0 cho Windows (.exe) hoặc Linux (.deb) — hoàn toàn miễn phí, mã nguồn mở MIT.</p>
+      </div>
+      <div class="row">
+        <a class="btn js-dl" href="download.html">Tải về ngay</a>
+        <a class="btn ghost" href="huong-dan.html">Đọc hướng dẫn</a>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site">
+    <div class="foot-inner">
+      <div>
+        <div class="foot-title">Fone Browser</div>
+        <p>Trình duyệt web siêu nhẹ, tối ưu RAM &amp; tốc độ, mã nguồn mở giấy phép MIT.</p>
+      </div>
+      <div>
+        <div class="foot-title">Liên kết</div>
+        <a href="huong-dan.html">Hướng dẫn sử dụng</a>
+        <a href="download.html">Tải bản cài đặt</a>
+      </div>
+      <div>
+        <div class="foot-title">Bộ công cụ Pod</div>
+        <a href="https://offitpod.pages.dev">OffitPod — Văn phòng</a>
+        <a href="https://snappod.pages.dev">SnapPod — Chụp màn hình</a>
+        <a href="https://keypod.pages.dev">KeyPod — Gõ tiếng Việt</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var ua = navigator.userAgent || '';
+      var dl = /Win/i.test(ua)
+        ? 'https://github.com/phuclt093/Fone/releases/download/v0.1.0/Fone-Setup-0.1.0.exe'
+        : 'https://github.com/phuclt093/Fone/releases/download/v0.1.0/fone_0.1.0_amd64.deb';
+      document.querySelectorAll('.js-dl').forEach(function (a) { a.href = dl; });
+
+      var tabs = [
+        { name: 'Chipmunk Chart', url: 'https://lt-chipmunkt.pages.dev', ram: 110, hib: false },
+        { name: 'YouTube', url: 'https://www.youtube.com', ram: 210, hib: true },
+        { name: 'GitHub', url: 'https://github.com', ram: 120, hib: true },
+        { name: 'Báo điện tử', url: 'https://vnexpress.net', ram: 195, hib: true }
+      ];
+      var active = 0;
+      var adblock = true;
+
+      var tabEls = document.querySelectorAll('.fone-dtab');
+      var urlEl = document.getElementById('demoUrl');
+      var adBtn = document.getElementById('demoAdBtn');
+      var hibBtn = document.getElementById('demoHibBtn');
+      var ramTxt = document.getElementById('demoRamTxt');
+      var tabState = document.getElementById('demoTabState');
+      var ramFill = document.getElementById('demoRamFill');
+      var noteEl = document.getElementById('demoNote');
+
+      function renderDemo() {
+        var total = 42; // vỏ Fone
+        var hibCount = 0;
+        tabs.forEach(function (t, i) {
+          var el = tabEls[i];
+          el.classList.toggle('active', i === active);
+          el.classList.toggle('hib', t.hib && i !== active);
+          el.textContent = (t.hib && i !== active ? '💤 ' : '') + t.name;
+          if (t.hib && i !== active) {
+            hibCount++;
+          } else {
+            total += Math.round(t.ram * (adblock ? 0.68 : 1.0));
+          }
+        });
+        urlEl.textContent = tabs[active].url;
+        adBtn.classList.toggle('on', adblock);
+        adBtn.textContent = adblock ? '🛡 AdBlock' : '🛡 Tắt';
+        ramTxt.textContent = total + ' MB';
+        tabState.textContent = hibCount + ' tab ngủ đông · ' + (tabs.length - hibCount) + ' tab hoạt động';
+        var pct = Math.min(100, Math.round((total / 750) * 100));
+        ramFill.style.width = pct + '%';
+        hibBtn.className = 'fone-demo-pill ' + (total < 260 ? 'ram-ok' : 'ram-hi');
+        hibBtn.textContent = hibCount === tabs.length - 1 ? '✓ Đã tối ưu' : '💤 Dọn RAM';
+      }
+
+      tabEls.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          active = Number(btn.getAttribute('data-idx'));
+          tabs[active].hib = false;
+          noteEl.textContent = 'Đã mở tab "' + tabs[active].name + '" — bấm 💤 Dọn RAM để ngủ đông các tab nền.';
+          renderDemo();
+        });
+      });
+
+      adBtn.addEventListener('click', function () {
+        adblock = !adblock;
+        noteEl.textContent = adblock
+          ? '🛡 Đã bật chặn quảng cáo gốc — giảm ~32% RAM tải trang.'
+          : 'Đã tắt chặn quảng cáo — RAM tăng lên do script quảng cáo chạy ngầm.';
+        renderDemo();
+      });
+
+      hibBtn.addEventListener('click', function () {
+        tabs.forEach(function (t, i) { if (i !== active) t.hib = true; });
+        noteEl.textContent = '💤 Đã giải phóng toàn bộ tab nền khỏi RAM — giữ nguyên URL để mở lại ngay khi bấm!';
+        renderDemo();
+      });
+
+      renderDemo();
+    })();
+  </script>
+</body>
+</html>

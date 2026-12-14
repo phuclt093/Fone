@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hướng dẫn sử dụng Fone Browser</title>
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="stylesheet" href="site-pages.css" />
+</head>
+<body>
+  <nav class="suite" aria-label="Bộ công cụ Pod">
+    <a href="https://offitpod.pages.dev">OffitPod</a>
+    <a href="https://snappod.pages.dev">SnapPod</a>
+    <a href="https://keypod.pages.dev">KeyPod</a>
+    <a class="on" href="index.html">Fone</a>
+  </nav>
+
+  <header class="top">
+    <a class="brand" href="index.html">
+      <img src="icon.svg" alt="" width="28" height="28" />
+      <span>Fone</span>
+    </a>
+    <nav class="nav">
+      <a href="index.html">Trang chủ</a>
+      <a href="huong-dan.html" style="color: var(--text);">Hướng dẫn</a>
+      <a href="download.html" class="btn-nav">Tải về</a>
+    </nav>
+  </header>
+
+  <main class="wrap narrow page-head">
+    <p class="kicker"><span class="kicker-dot"></span>Hướng dẫn sử dụng</p>
+    <h1>Làm chủ Fone Browser trong 2 phút</h1>
+    <p class="sub">Các thao tác cài đặt, giải phóng RAM bằng ngủ đông tab, chặn quảng cáo và danh sách phím tắt nhanh.</p>
+
+    <nav class="toc" aria-label="Mục lục hướng dẫn">
+      <a href="#cai-dat">1. Cài đặt</a>
+      <a href="#ngu-dong">2. Ngủ đông tab &amp; Dọn RAM</a>
+      <a href="#adblock">3. Chặn quảng cáo &amp; Siêu nhẹ</a>
+      <a href="#phim-tat">4. Phím tắt</a>
+      <a href="#cap-nhat">5. Tự cập nhật</a>
+    </nav>
+
+    <section class="guide-card" id="cai-dat">
+      <h2>1. Cài đặt &amp; mở lần đầu</h2>
+      <ul class="guide-list">
+        <li><strong>Windows 10/11:</strong> tải và chạy <code>Fone-Setup-0.1.0.exe</code> → <strong>Next</strong> → <strong>Install</strong>. Không cần quyền quản trị, dùng nhân Microsoft Edge WebView2 có sẵn trên Windows.</li>
+        <li><strong>Linux (Ubuntu / Linux Mint / Debian):</strong> tải <code>fone_0.1.0_amd64.deb</code>, nhấp đúp bấm <strong>Install</strong> hoặc chạy <code>sudo apt install ./fone_0.1.0_amd64.deb</code>. Sau đó mở <strong>Fone Browser</strong> trong Menu Ứng dụng (mục Internet).</li>
+      </ul>
+    </section>
+
+    <section class="guide-card" id="ngu-dong">
+      <h2>2. Tự ngủ đông tab nền &amp; Dọn RAM 1 chạm</h2>
+      <ul class="guide-list">
+        <li>Trên thanh công cụ luôn hiển thị mức bộ nhớ thực tế: <strong><code>RAM 145MB · 3💤</code></strong>.</li>
+        <li>Bấm trực tiếp vào nút <strong>RAM</strong> (hoặc nhấn <kbd>Ctrl+Shift+H</kbd>) để lập tức <strong>ngủ đông toàn bộ tab nền</strong> — giải phóng hẳn tiến trình WebView khỏi RAM mà vẫn giữ nguyên địa chỉ và tên tab (gắn nhãn <code>💤</code>).</li>
+        <li>Khi bấm lại vào tab đang ngủ đông, Fone tự đánh thức và mở lại đúng trang web đó ngay lập tức.</li>
+        <li>Trong mục <strong>⚙ Cài đặt</strong>, bạn có thể đổi thời gian tự ngủ đông (mặc định <strong>5 phút</strong>) hoặc bật/tắt chế độ <strong>Siêu tiết kiệm RAM (Eco Mode)</strong>.</li>
+      </ul>
+    </section>
+
+    <section class="guide-card" id="adblock">
+      <h2>3. Chặn quảng cáo gốc, chế độ Siêu nhẹ &amp; Ẩn danh</h2>
+      <ul class="guide-list">
+        <li><strong>🛡 AdBlock:</strong> bật mặc định, lọc quảng cáo &amp; tracker ngay ở tầng mạng. Nếu một trang đặc biệt cần tắt chặn quảng cáo, chỉ cần bấm nút <strong>🛡 AdBlock</strong> trên thanh công cụ.</li>
+        <li><strong>⚡ Nhẹ (Linux):</strong> tắt tải ảnh nặng cho riêng tab hiện tại — rất hữu ích khi đọc báo hoặc dùng mạng 4G chậm.</li>
+        <li><strong>🕵 Ẩn danh (<kbd>Ctrl+Shift+N</kbd>):</strong> mở cửa sổ riêng không lưu lịch sử hay cookie sau khi đóng.</li>
+      </ul>
+    </section>
+
+    <section class="guide-card" id="phim-tat">
+      <h2>4. Phím tắt nhanh</h2>
+      <ul class="guide-list">
+        <li><kbd>Ctrl+T</kbd> — Mở tab mới · <kbd>Ctrl+W</kbd> (hoặc chuột giữa) — Đóng tab · <kbd>Ctrl+Shift+T</kbd> — Mở lại tab vừa đóng.</li>
+        <li><kbd>Ctrl+L</kbd> — Nhảy tới thanh địa chỉ · <kbd>Ctrl+R</kbd> / <kbd>F5</kbd> — Tải lại trang.</li>
+        <li><kbd>Ctrl+Shift+H</kbd> — <strong>Ngủ đông ngay mọi tab nền (dọn RAM)</strong>.</li>
+        <li><kbd>Ctrl+F</kbd> — Tìm trong trang (<kbd>Esc</kbd> để đóng) · <kbd>Ctrl+D</kbd> — Lưu Bookmark.</li>
+        <li><kbd>Ctrl++</kbd> / <kbd>Ctrl+-</kbd> / <kbd>Ctrl+0</kbd> — Phóng to / Thu nhỏ / 100% · <kbd>F12</kbd> — DevTools.</li>
+      </ul>
+    </section>
+
+    <section class="guide-card" id="cap-nhat">
+      <h2>5. Cập nhật phiên bản mới</h2>
+      <p>Vào <strong>⚙ Cài đặt → 🔄 Kiểm tra cập nhật</strong> (trên Linux) hoặc bấm nút <strong>🔄 Cập nhật</strong> trên thanh công cụ (trên Windows). Khi có bản mới, Fone tự tải gói cài đặt chính thức và nâng cấp chỉ với 1 bấm.</p>
+    </section>
+  </main>
+
+  <footer class="site">
+    <div class="foot-inner">
+      <div>
+        <div class="foot-title">Fone Browser</div>
+        <p>Trình duyệt web siêu nhẹ, tối ưu RAM &amp; tốc độ, mã nguồn mở MIT.</p>
+      </div>
+      <div>
+        <div class="foot-title">Liên kết</div>
+        <a href="index.html">Trang chủ</a>
+        <a href="download.html">Tải bản cài đặt</a>
+      </div>
+      <div>
+        <div class="foot-title">Bộ công cụ Pod</div>
+        <a href="https://offitpod.pages.dev">OffitPod — Văn phòng</a>
+        <a href="https://snappod.pages.dev">SnapPod — Chụp màn hình</a>
+        <a href="https://keypod.pages.dev">KeyPod — Gõ tiếng Việt</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
