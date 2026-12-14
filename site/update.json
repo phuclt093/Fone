@@ -1,21 +1,21 @@
 {
-  "version": "0.1.5",
-  "tag_name": "v0.1.5",
-  "html_url": "https://github.com/phuclt093/Fone/releases/tag/v0.1.5",
-  "notes": "Sửa lỗi pkexec mã 127 trên Linux (tự động fallback mở trình cài gói GUI khi không có Polkit agent).",
-  "published_at": "2026-12-14T06:17:00Z",
+  "version": "0.1.6",
+  "tag_name": "v0.1.6",
+  "html_url": "https://github.com/phuclt093/Fone/releases/tag/v0.1.6",
+  "notes": "Tăng tốc độ phản hồi & cuộn mượt 60fps: đưa đo RAM ra luồng nền 0ms chặn UI, bỏ hạ ưu tiên CPU tab đang mở, khôi phục cache trình duyệt + GPU tăng tốc và nới ngưỡng dọn RAM hợp lý.",
+  "published_at": "2026-12-14T06:52:00Z",
   "assets": [
     {
-      "name": "Fone-Setup-0.1.5.exe",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.5/Fone-Setup-0.1.5.exe"
+      "name": "Fone-Setup-0.1.6.exe",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.6/Fone-Setup-0.1.6.exe"
     },
     {
-      "name": "Fone-Portable-0.1.5-win64.zip",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.5/Fone-Portable-0.1.5-win64.zip"
+      "name": "Fone-Portable-0.1.6-win64.zip",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.6/Fone-Portable-0.1.6-win64.zip"
     },
     {
-      "name": "fone_0.1.5_amd64.deb",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.5/fone_0.1.5_amd64.deb"
+      "name": "fone_0.1.6_amd64.deb",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.6/fone_0.1.6_amd64.deb"
     }
   ]
 }

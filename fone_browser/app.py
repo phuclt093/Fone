@@ -184,7 +184,9 @@ class BrowserTab:
         s = wv.get_settings()
         s.set_enable_smooth_scrolling(True)
         s.set_enable_developer_extras(True)
-        s.set_enable_page_cache(not eco)
+        # Giữ page cache cho tab đang mở để Back/Forward và chuyển trang tức thì;
+        # việc tiết kiệm RAM đã được xử lý triệt để bằng tự ngủ đông tab nền (0 MB WebView)
+        s.set_enable_page_cache(True)
         s.set_media_playback_requires_user_gesture(bool(cfg.get("block_autoplay", True)))
         s.set_auto_load_images(not self.lite_mode)
         s.set_enable_javascript(True)
@@ -200,14 +202,9 @@ class BrowserTab:
         s.set_default_font_size(16)
         s.set_default_monospace_font_size(13)
         s.set_minimum_font_size(11)
-        # Chỉ bật GPU tăng tốc khi trang thực sự cần (video/WebGL) để cắt RAM ở trang tĩnh
+        # Luôn bật GPU compositing để cuộn trang, gõ chữ và video 60fps mượt mà, nhạy thao tác
         if hasattr(s, "set_hardware_acceleration_policy"):
-            policy = (
-                WebKit2.HardwareAccelerationPolicy.ON_DEMAND
-                if eco
-                else WebKit2.HardwareAccelerationPolicy.ALWAYS
-            )
-            s.set_hardware_acceleration_policy(policy)
+            s.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.ALWAYS)
         s.set_user_agent_with_application_details("Fone", __version__)
 
     def apply_runtime_settings(self) -> None:
@@ -321,7 +318,7 @@ class BrowserTab:
                 self.title = title
                 if not self.window.is_private:
                     self.window.storage.record_visit(uri, title)
-                    self.window.refresh_url_completions()
+                    GLib.idle_add(self.window.refresh_url_completions)
             self.update_tab_label()
         self.window.sync_toolbar(self)
 
@@ -382,7 +379,12 @@ class FoneWindow(Gtk.ApplicationWindow):
         self.closed_tabs: List[Dict[str, str]] = []
         self.downloads: List[Dict] = []
         self.last_ram_mb: float = 0.0
+        self._ram_measuring = False
         self._hint_timer_id = 0
+        self._bookmark_urls = {b["url"] for b in self.storage.list_bookmarks(500)}
+        self._last_reload_loading: Optional[bool] = None
+        self._last_bm_state: Optional[bool] = None
+        self._last_sec_mode: Optional[str] = None
 
         self.set_default_size(1280, 820)
         self.set_position(Gtk.WindowPosition.CENTER)
@@ -427,9 +429,10 @@ class FoneWindow(Gtk.ApplicationWindow):
         else:
             self.open_tab("fone://newtab", switch=True)
 
-        self._ram_timer_id = GLib.timeout_add(2500, self._tick_ram_monitor)
+        self._ram_timer_id = GLib.timeout_add(5000, self._tick_ram_monitor)
         self._hib_timer_id = GLib.timeout_add_seconds(30, self._tick_auto_hibernate)
-        GLib.idle_add(self._tick_ram_monitor)
+        if self.config.get("show_ram_badge", False):
+            GLib.idle_add(self._tick_ram_monitor)
 
     def _create_web_context(self) -> WebKit2.WebContext:
         if self.is_private:
@@ -439,15 +442,15 @@ class FoneWindow(Gtk.ApplicationWindow):
                 base_data_directory=str(data_dir() / "webkit-data"),
                 base_cache_directory=str(cache_dir() / "webkit-cache"),
             )
-            # Ép WebKit chủ động dọn bộ nhớ sớm trong chế độ Eco RAM
+            # Ngưỡng dọn RAM hợp lý (650 MB, 75%/90%) để trang lớn như YouTube mượt 60fps không bị GC khựng liên tục
             if self.config.get("eco_ram_mode", True) and hasattr(WebKit2, "MemoryPressureSettings"):
                 try:
                     mps = WebKit2.MemoryPressureSettings.new()
-                    mps.set_memory_limit(220)
-                    mps.set_poll_interval(15.0)
+                    mps.set_memory_limit(650)
+                    mps.set_poll_interval(30.0)
                     # Phải đặt strict_threshold trước conservative_threshold để thỏa mãn conservative < strict
-                    mps.set_strict_threshold(0.85)
-                    mps.set_conservative_threshold(0.55)
+                    mps.set_strict_threshold(0.90)
+                    mps.set_conservative_threshold(0.75)
                     mps.set_kill_threshold(0.0)
                     mgr.set_memory_pressure_settings(mps)
                 except Exception:
@@ -461,10 +464,8 @@ class FoneWindow(Gtk.ApplicationWindow):
                 WebKit2.CookiePersistentStorage.SQLITE,
             )
 
-        if self.config.get("eco_ram_mode", True):
-            ctx.set_cache_model(WebKit2.CacheModel.DOCUMENT_VIEWER)
-        else:
-            ctx.set_cache_model(WebKit2.CacheModel.WEB_BROWSER)
+        # Luôn dùng WEB_BROWSER cache model để giữ HTTP/JS/CSS cache giúp lướt & tải trang cực nhanh
+        ctx.set_cache_model(WebKit2.CacheModel.WEB_BROWSER)
 
         ctx.connect("download-started", self._on_download_started)
         return ctx
@@ -889,32 +890,39 @@ class FoneWindow(Gtk.ApplicationWindow):
         wv = tab.webview
         self.btn_back.set_sensitive(bool(wv and wv.can_go_back()))
         self.btn_fwd.set_sensitive(bool(wv and wv.can_go_forward()))
-        self.btn_reload.set_image(
-            _sym_icon("process-stop-symbolic" if tab.is_loading else "view-refresh-symbolic")
-        )
+        if self._last_reload_loading is not tab.is_loading:
+            self._last_reload_loading = tab.is_loading
+            self.btn_reload.set_image(
+                _sym_icon("process-stop-symbolic" if tab.is_loading else "view-refresh-symbolic")
+            )
         self.update_progress(tab.progress, tab.is_loading)
 
-        # Cập nhật biểu tượng bảo mật HTTPS / tìm kiếm đầu thanh địa chỉ
-        sec_sc = self.sec_icon.get_style_context()
-        sec_sc.remove_class("secure")
-        if is_internal_url(tab.url):
-            self.sec_icon.set_from_icon_name("system-search-symbolic", Gtk.IconSize.MENU)
-            self.sec_icon.set_tooltip_text("Tìm kiếm hoặc nhập địa chỉ web")
-        elif tab.url.startswith("https://"):
-            self.sec_icon.set_from_icon_name("channel-secure-symbolic", Gtk.IconSize.MENU)
-            sec_sc.add_class("secure")
-            self.sec_icon.set_tooltip_text("Kết nối an toàn (HTTPS)")
-        else:
-            self.sec_icon.set_from_icon_name("channel-insecure-symbolic", Gtk.IconSize.MENU)
-            self.sec_icon.set_tooltip_text("Kết nối chưa mã hóa (HTTP)")
+        # Cập nhật biểu tượng bảo mật HTTPS / tìm kiếm đầu thanh địa chỉ (chỉ đổi khi khác trạng thái)
+        sec_mode = "internal" if is_internal_url(tab.url) else ("https" if tab.url.startswith("https://") else "http")
+        if self._last_sec_mode != sec_mode:
+            self._last_sec_mode = sec_mode
+            sec_sc = self.sec_icon.get_style_context()
+            sec_sc.remove_class("secure")
+            if sec_mode == "internal":
+                self.sec_icon.set_from_icon_name("system-search-symbolic", Gtk.IconSize.MENU)
+                self.sec_icon.set_tooltip_text("Tìm kiếm hoặc nhập địa chỉ web")
+            elif sec_mode == "https":
+                self.sec_icon.set_from_icon_name("channel-secure-symbolic", Gtk.IconSize.MENU)
+                sec_sc.add_class("secure")
+                self.sec_icon.set_tooltip_text("Kết nối an toàn (HTTPS)")
+            else:
+                self.sec_icon.set_from_icon_name("channel-insecure-symbolic", Gtk.IconSize.MENU)
+                self.sec_icon.set_tooltip_text("Kết nối chưa mã hóa (HTTP)")
 
-        bm = (not is_internal_url(tab.url)) and self.storage.is_bookmarked(tab.url)
-        self.btn_bookmark.set_image(_sym_icon("starred-symbolic" if bm else "non-starred-symbolic"))
-        sc = self.btn_bookmark.get_style_context()
-        if bm:
-            sc.add_class("accent-on")
-        else:
-            sc.remove_class("accent-on")
+        bm = (not is_internal_url(tab.url)) and (tab.url in self._bookmark_urls)
+        if self._last_bm_state is not bm:
+            self._last_bm_state = bm
+            self.btn_bookmark.set_image(_sym_icon("starred-symbolic" if bm else "non-starred-symbolic"))
+            sc = self.btn_bookmark.get_style_context()
+            if bm:
+                sc.add_class("accent-on")
+            else:
+                sc.remove_class("accent-on")
 
     def update_progress(self, fraction: float, loading: bool) -> None:
         if loading and 0.0 < fraction < 1.0:
@@ -967,10 +975,12 @@ class FoneWindow(Gtk.ApplicationWindow):
         box.pack_start(title, False, False, 0)
 
         hib = sum(1 for t in self.tabs if t.hibernated)
-        sub = Gtk.Label(label=f"RAM hiện tại: {self.last_ram_mb:.0f} MB · {len(self.tabs)} tab ({hib} ngủ đông)")
+        ram_str = f"{self.last_ram_mb:.0f} MB" if self.last_ram_mb > 0 else "đang đo…"
+        sub = Gtk.Label(label=f"RAM hiện tại: {ram_str} · {len(self.tabs)} tab ({hib} ngủ đông)")
         sub.set_xalign(0.0)
         sub.get_style_context().add_class("fone-pop-sub")
         box.pack_start(sub, False, False, 0)
+        self._trigger_ram_measure_async(on_done=lambda mb: sub.set_text(f"RAM hiện tại: {mb:.0f} MB · {len(self.tabs)} tab ({sum(1 for t in self.tabs if t.hibernated)} ngủ đông)"))
 
         box.pack_start(Gtk.Separator(), False, False, 2)
 
@@ -1076,6 +1086,8 @@ class FoneWindow(Gtk.ApplicationWindow):
         self.config["show_ram_badge"] = bool(enabled)
         save_config(self.config)
         self._sync_ram_badge_visibility()
+        if enabled:
+            self._trigger_ram_measure_async()
         for t in self.tabs:
             if is_internal_url(t.url) and not t.hibernated:
                 t.load_url("fone://newtab")
@@ -1087,24 +1099,51 @@ class FoneWindow(Gtk.ApplicationWindow):
         on = tab.toggle_lite_mode()
         self.show_floating_hint("Đã bật chế độ Siêu nhẹ cho tab này." if on else "Đã tắt chế độ Siêu nhẹ.")
 
-    def _tick_ram_monitor(self) -> bool:
-        snap = measure_browser_memory()
-        self.last_ram_mb = snap.total_mb
-        if self.config.get("eco_ram_mode", True):
-            lower_child_priorities(niceness=8)
+    def _trigger_ram_measure_async(self, on_done=None) -> None:
+        if self._ram_measuring:
+            return
+        self._ram_measuring = True
 
+        def worker() -> None:
+            try:
+                snap = measure_browser_memory()
+                GLib.idle_add(self._apply_ram_snapshot, snap, on_done)
+            except Exception:
+                GLib.idle_add(self._clear_ram_measuring)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _clear_ram_measuring(self) -> bool:
+        self._ram_measuring = False
+        return False
+
+    def _apply_ram_snapshot(self, snap, on_done=None) -> bool:
+        self._ram_measuring = False
+        self.last_ram_mb = snap.total_mb
         hib = sum(1 for t in self.tabs if t.hibernated)
         self.btn_ram.set_label(f"{snap.total_mb:.0f} MB · {hib} ngủ" if hib else f"{snap.total_mb:.0f} MB")
 
         sc = self.btn_ram.get_style_context()
         for cls in ("fone-ram-ok", "fone-ram-warn", "fone-ram-high"):
             sc.remove_class(cls)
-        if snap.total_mb < 260:
+        if snap.total_mb < 300:
             sc.add_class("fone-ram-ok")
-        elif snap.total_mb < 480:
+        elif snap.total_mb < 600:
             sc.add_class("fone-ram-warn")
         else:
             sc.add_class("fone-ram-high")
+        if callable(on_done):
+            try:
+                on_done(snap.total_mb)
+            except Exception:
+                pass
+        return False
+
+    def _tick_ram_monitor(self) -> bool:
+        # Khi thanh RAM đang ẩn, không chạy quét /proc định kỳ để giữ 0% độ trễ UI
+        if not self.config.get("show_ram_badge", False):
+            return True
+        self._trigger_ram_measure_async()
         return True
 
     # ---- Autocomplete, Bookmark & Lịch sử ----
@@ -1137,6 +1176,10 @@ class FoneWindow(Gtk.ApplicationWindow):
         if not tab or is_internal_url(tab.url):
             return
         added = self.storage.toggle_bookmark(tab.url, tab.title)
+        if added:
+            self._bookmark_urls.add(tab.url)
+        else:
+            self._bookmark_urls.discard(tab.url)
         self.refresh_url_completions()
         self.sync_toolbar(tab)
         self.show_floating_hint("Đã lưu vào Bookmark." if added else "Đã bỏ khỏi Bookmark.")
@@ -1389,11 +1432,10 @@ class FoneWindow(Gtk.ApplicationWindow):
             else:
                 sc.remove_class("fone-dark")
             self._sync_ram_badge_visibility()
+            if self.config["show_ram_badge"]:
+                self._trigger_ram_measure_async()
 
-            if self.config["eco_ram_mode"]:
-                self.web_context.set_cache_model(WebKit2.CacheModel.DOCUMENT_VIEWER)
-            else:
-                self.web_context.set_cache_model(WebKit2.CacheModel.WEB_BROWSER)
+            self.web_context.set_cache_model(WebKit2.CacheModel.WEB_BROWSER)
 
             self._sync_shield_icon()
             for tab in self.tabs:
