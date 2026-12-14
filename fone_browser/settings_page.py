@@ -40,31 +40,35 @@ def render_settings_html(
     ver_esc = html.escape(__version__)
 
     if dark:
+        scheme = "dark"
         bg = "#1c1b22"
         sidebar_bg = "#23222b"
         card_bg = "#2b2a33"
-        card_hover = "#33323e"
+        card_hover = "#353440"
         input_bg = "#1c1b22"
-        border = "#3a3946"
+        border = "#3d3c4a"
         text = "#fbfbfe"
-        muted = "#a3a3b2"
+        muted = "#b4b4c4"
         accent = "#ff6b4a"
-        accent_soft = "rgba(255, 107, 74, 0.14)"
-        switch_off = "#4a4958"
+        accent_soft = "rgba(255, 107, 74, 0.15)"
+        switch_off = "#4e4d5e"
         danger = "#f87171"
+        arrow_color = "%23d6d6e2"
     else:
+        scheme = "light"
         bg = "#f9f9fb"
         sidebar_bg = "#f2f2f6"
         card_bg = "#ffffff"
         card_hover = "#f5f5f9"
         input_bg = "#f4f4f8"
-        border = "#dcdce4"
+        border = "#d8d8e2"
         text = "#15141a"
-        muted = "#636270"
+        muted = "#595868"
         accent = "#e8482c"
         accent_soft = "rgba(232, 72, 44, 0.11)"
         switch_off = "#c8c8d4"
         danger = "#dc2626"
+        arrow_color = "%2332313c"
 
     return f"""<!DOCTYPE html>
 <html lang="vi">
@@ -74,6 +78,7 @@ def render_settings_html(
 <title>Cài đặt — Fone</title>
 <style>
   :root {{
+    color-scheme: {scheme};
     --bg: {bg};
     --sidebar-bg: {sidebar_bg};
     --card-bg: {card_bg};
@@ -279,16 +284,31 @@ def render_settings_html(
   .switch input:checked + .slider:before {{ transform: translateX(18px); }}
 
   select, .num-input, .text-input {{
-    background: var(--input-bg);
+    background-color: var(--input-bg);
     color: var(--text);
     border: 1px solid var(--border);
     border-radius: 7px;
-    padding: 7px 11px;
+    padding: 8px 12px;
     font: inherit;
     font-size: 13px;
     outline: none;
   }}
+  select {{
+    -webkit-appearance: none;
+    appearance: none;
+    min-width: 170px;
+    padding-right: 34px;
+    cursor: pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='{arrow_color}' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round' d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+  }}
+  select option {{
+    background-color: var(--card-bg);
+    color: var(--text);
+  }}
   select:focus, .num-input:focus, .text-input:focus {{ border-color: var(--accent); }}
+  ::placeholder {{ color: var(--muted); opacity: 0.85; }}
   .num-input {{ width: 82px; text-align: center; }}
   .text-input {{ width: 240px; }}
 

@@ -110,6 +110,10 @@ class BrowserTab:
         self.tab_widget.connect("button-press-event", self._on_tab_press)
 
         inner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        inner.set_margin_start(10)
+        inner.set_margin_end(6)
+        inner.set_margin_top(2)
+        inner.set_margin_bottom(2)
         self.favicon_img = Gtk.Image()
         self.favicon_img.get_style_context().add_class("fone-tab-favicon")
 
@@ -165,14 +169,21 @@ class BrowserTab:
     def set_pinned(self, pinned: bool) -> None:
         self.pinned = bool(pinned)
         sc = self.tab_widget.get_style_context()
+        inner = self.tab_widget.get_child()
         if self.pinned:
             sc.add_class("pinned")
             self.tab_widget.set_size_request(36, 32)
+            if inner is not None:
+                inner.set_margin_start(9)
+                inner.set_margin_end(9)
             self.tab_label.hide()
             self.close_btn.hide()
         else:
             sc.remove_class("pinned")
             self.tab_widget.set_size_request(210, 32)
+            if inner is not None:
+                inner.set_margin_start(10)
+                inner.set_margin_end(6)
             self.tab_label.show()
             self.close_btn.show()
         self.update_tab_label()
@@ -1364,13 +1375,15 @@ class FoneWindow(Gtk.ApplicationWindow):
 
     def _show_main_menu(self, button: Gtk.Widget) -> None:
         pop = Gtk.Popover.new(button)
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
-        box.set_border_width(8)
-        box.set_size_request(248, -1)
+        pop.set_transitions_enabled(False)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        box.set_border_width(6)
+        box.set_size_request(246, -1)
 
         def add_item(label: str, cb) -> None:
             btn = Gtk.Button(label=label)
             btn.set_relief(Gtk.ReliefStyle.NONE)
+            btn.set_can_focus(False)
             btn.set_alignment(0.0, 0.5)
             btn.get_style_context().add_class("fone-pop-btn")
             btn.connect("clicked", lambda _b: (pop.popdown(), cb()))
@@ -1388,10 +1401,13 @@ class FoneWindow(Gtk.ApplicationWindow):
         zrow.set_border_width(4)
         zrow.pack_start(Gtk.Label(label="Thu phóng", xalign=0.0), True, True, 2)
         btn_zm = Gtk.Button(label="−")
+        btn_zm.set_can_focus(False)
         btn_zm.get_style_context().add_class("fone-pop-zoom-btn")
         btn_z0 = Gtk.Button(label=f"{cur_pct}%")
+        btn_z0.set_can_focus(False)
         btn_z0.get_style_context().add_class("fone-pop-zoom-btn")
         btn_zp = Gtk.Button(label="+")
+        btn_zp.set_can_focus(False)
         btn_zp.get_style_context().add_class("fone-pop-zoom-btn")
 
         def refresh_zoom_lbl() -> None:

@@ -168,7 +168,7 @@ headerbar.fone-headerbar button.titlebutton.close:hover image {
 }
 
 .fone-dark .fone-tab-title {
-  color: #bfbfc9;
+  color: #cbcbe0;
 }
 
 .fone-dark .fone-tab-item.active .fone-tab-title {
@@ -176,12 +176,12 @@ headerbar.fone-headerbar button.titlebutton.close:hover image {
 }
 
 .fone-tab-item.hibernated .fone-tab-title {
-  opacity: 0.52;
+  opacity: 0.76;
   font-style: italic;
 }
 
 .fone-tab-item.hibernated .fone-tab-favicon {
-  opacity: 0.45;
+  opacity: 0.72;
 }
 
 .fone-tab-dot {
@@ -346,7 +346,7 @@ headerbar.fone-headerbar button.titlebutton.close:hover image {
 
 .fone-icon-btn:disabled,
 .fone-icon-btn:disabled image {
-  opacity: 0.32;
+  opacity: 0.42;
 }
 
 .fone-icon-btn:hover {
@@ -474,6 +474,16 @@ headerbar.fone-headerbar button.titlebutton.close:hover image {
 
 .fone-dark .fone-omni-entry {
   color: #fbfbfe;
+}
+
+.fone-omni-entry selection {
+  background-color: rgba(232, 72, 44, 0.22);
+  color: #15141a;
+}
+
+.fone-dark .fone-omni-entry selection {
+  background-color: rgba(96, 165, 250, 0.36);
+  color: #ffffff;
 }
 
 .fone-zoom-pill {
@@ -738,28 +748,40 @@ headerbar.fone-headerbar button.titlebutton.close:hover image {
   color: #9e9ea9;
 }
 
-/* Popover đồng bộ Sáng / Tối */
+/* Popover gọn sạch: KHÔNG viền thô, KHÔNG quầng bóng đen vuông gây rối mắt */
 popover.background {
   background-color: #ffffff;
   color: #15141a;
-  border: 1px solid #d7d7df;
-  border-radius: 10px;
-  box-shadow: 0 12px 32px rgba(21, 20, 26, 0.16);
+  border: none;
+  border-radius: 8px;
+  box-shadow: 0 4px 14px rgba(21, 20, 26, 0.14);
 }
 
 popover.background label {
   color: #1f1e26;
 }
 
+popover.background separator {
+  background-color: #e6e6ee;
+  min-height: 1px;
+  margin: 3px 6px;
+}
+
 .fone-dark popover.background {
   background-color: #2b2a33;
   color: #fbfbfe;
-  border-color: #42414d;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+  border: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.34);
 }
 
 .fone-dark popover.background label {
   color: #ececf2;
+}
+
+.fone-dark popover.background separator {
+  background-color: #3a3946;
+  min-height: 1px;
+  margin: 3px 6px;
 }
 
 .fone-pop-title {
@@ -769,7 +791,7 @@ popover.background label {
 
 .fone-pop-sub {
   font-size: 11.5px;
-  opacity: 0.72;
+  opacity: 0.78;
 }
 
 .fone-pop-btn {
@@ -782,7 +804,11 @@ popover.background label {
 }
 
 .fone-pop-btn:hover {
-  background-color: rgba(255, 107, 74, 0.14);
+  background-color: rgba(21, 20, 26, 0.08);
+}
+
+.fone-dark .fone-pop-btn:hover {
+  background-color: rgba(255, 255, 255, 0.1);
 }
 
 .fone-pop-zoom-btn {
@@ -790,20 +816,23 @@ popover.background label {
   min-height: 26px;
   padding: 2px 8px;
   border-radius: 6px;
-  border: 1px solid #d7d7df;
-  background: transparent;
+  border: none;
+  background-color: rgba(21, 20, 26, 0.07);
   background-image: none;
   box-shadow: none;
   font-weight: 600;
 }
 
 .fone-dark .fone-pop-zoom-btn {
-  border-color: #464554;
+  background-color: rgba(255, 255, 255, 0.08);
 }
 
 .fone-pop-zoom-btn:hover {
-  background-color: rgba(255, 107, 74, 0.15);
-  border-color: #ff6b4a;
+  background-color: rgba(21, 20, 26, 0.13);
+}
+
+.fone-dark .fone-pop-zoom-btn:hover {
+  background-color: rgba(255, 255, 255, 0.15);
 }
 
 .fone-pop-primary {
