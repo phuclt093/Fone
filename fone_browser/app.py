@@ -403,11 +403,16 @@ class FoneWindow(Gtk.ApplicationWindow):
         self.btn_fwd = self._make_icon_btn("→", "Đi tiếp (Alt+→)", lambda _b: self._go_forward())
         self.btn_reload = self._make_icon_btn("↻", "Tải lại / Dừng (Ctrl+R)", lambda _b: self._reload_or_stop())
         self.btn_home = self._make_icon_btn("⌂", "Trang mới", lambda _b: self._navigate_current("fone://newtab"))
+        self.btn_newtab_tb = Gtk.Button(label="+ Tab mới")
+        self.btn_newtab_tb.get_style_context().add_class("fone-newtab-btn")
+        self.btn_newtab_tb.set_tooltip_text("Mở tab mới (Ctrl+T)")
+        self.btn_newtab_tb.connect("clicked", lambda _b: (self.open_tab("fone://newtab", switch=True), self.url_entry.grab_focus()))
 
         tb.pack_start(self.btn_back, False, False, 0)
         tb.pack_start(self.btn_fwd, False, False, 0)
         tb.pack_start(self.btn_reload, False, False, 0)
         tb.pack_start(self.btn_home, False, False, 0)
+        tb.pack_start(self.btn_newtab_tb, False, False, 2)
 
         # Thanh địa chỉ thông minh có autocomplete từ bookmark & lịch sử
         self.url_entry = Gtk.Entry()
@@ -478,11 +483,11 @@ class FoneWindow(Gtk.ApplicationWindow):
 
         btn_new_tab = Gtk.Button(label="+")
         btn_new_tab.set_relief(Gtk.ReliefStyle.NONE)
-        btn_new_tab.get_style_context().add_class("fone-nav-btn")
+        btn_new_tab.get_style_context().add_class("fone-newtab-btn")
         btn_new_tab.set_tooltip_text("Mở tab mới (Ctrl+T)")
-        btn_new_tab.connect("clicked", lambda _b: self.open_tab("fone://newtab", switch=True))
+        btn_new_tab.connect("clicked", lambda _b: (self.open_tab("fone://newtab", switch=True), self.url_entry.grab_focus()))
         btn_new_tab.show()
-        self.notebook.set_action_widget(btn_new_tab, Gtk.PackType.END)
+        self.notebook.set_action_widget(btn_new_tab, Gtk.PackType.START)
 
         root.pack_start(self.notebook, True, True, 0)
 

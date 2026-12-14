@@ -28,26 +28,87 @@ window.fone-window.fone-private .fone-toolbar {
 }
 
 .fone-nav-btn {
-  min-width: 30px;
+  min-width: 32px;
   min-height: 30px;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 8px;
   border: 1px solid transparent;
   background: transparent;
+  background-image: none;
+  color: #1e293b;
+  font-size: 14px;
+  font-weight: 700;
   box-shadow: none;
 }
 
-.fone-nav-btn:hover {
-  background-color: rgba(37, 99, 235, 0.1);
-  border-color: rgba(37, 99, 235, 0.22);
+.fone-nav-btn label {
+  color: #1e293b;
 }
 
-.fone-dark .fone-nav-btn {
+.fone-nav-btn:disabled,
+.fone-nav-btn:disabled label {
+  color: #94a3b8;
+  opacity: 0.7;
+}
+
+.fone-nav-btn:hover {
+  background-color: rgba(37, 99, 235, 0.12);
+  border-color: rgba(37, 99, 235, 0.25);
+  color: #1d4ed8;
+}
+
+.fone-dark .fone-nav-btn,
+.fone-dark .fone-nav-btn label {
   color: #e2e8f0;
 }
 
-.fone-private .fone-nav-btn {
+.fone-dark .fone-nav-btn:disabled,
+.fone-dark .fone-nav-btn:disabled label {
+  color: #64748b;
+}
+
+.fone-private .fone-nav-btn,
+.fone-private .fone-nav-btn label {
   color: #eef2ff;
+}
+
+.fone-newtab-btn {
+  min-width: 30px;
+  min-height: 26px;
+  padding: 2px 10px;
+  margin: 2px 4px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background-color: #ffffff;
+  background-image: none;
+  color: #1d4ed8;
+  font-size: 15px;
+  font-weight: 800;
+  box-shadow: none;
+}
+
+.fone-newtab-btn label {
+  color: #1d4ed8;
+}
+
+.fone-newtab-btn:hover {
+  background-color: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+.fone-newtab-btn:hover label {
+  color: #ffffff;
+}
+
+.fone-dark .fone-newtab-btn {
+  background-color: #1e293b;
+  border-color: #334155;
+  color: #38bdf8;
+}
+
+.fone-dark .fone-newtab-btn label {
+  color: #38bdf8;
 }
 
 .fone-url-entry {
@@ -83,6 +144,7 @@ window.fone-window.fone-private .fone-toolbar {
   border-radius: 999px;
   border: 1px solid #cbd5e1;
   background-color: #f1f5f9;
+  background-image: none;
   color: #334155;
   font-size: 12px;
   font-weight: 600;
@@ -172,43 +234,84 @@ window.fone-window.fone-private .fone-toolbar {
 }
 
 .fone-notebook tab {
-  padding: 4px 8px;
-  margin-right: 2px;
+  padding: 5px 10px;
+  margin-right: 3px;
   border-radius: 8px 8px 0 0;
-  background-color: transparent;
+  background-color: rgba(255, 255, 255, 0.55);
+  background-image: none;
   border: 1px solid transparent;
-  min-height: 26px;
+  color: #334155;
+  min-height: 28px;
+}
+
+.fone-notebook tab label {
+  color: #334155;
+  font-size: 12.5px;
+  font-weight: 500;
 }
 
 .fone-notebook tab:checked {
   background-color: #ffffff;
   border-color: #cbd5e1;
   border-bottom-color: #ffffff;
+  color: #0f172a;
+}
+
+.fone-notebook tab:checked label {
+  color: #0f172a;
+  font-weight: 700;
+}
+
+.fone-dark .fone-notebook tab {
+  background-color: rgba(30, 41, 59, 0.55);
+  color: #94a3b8;
+}
+
+.fone-dark .fone-notebook tab label {
+  color: #94a3b8;
 }
 
 .fone-dark .fone-notebook tab:checked {
   background-color: #1e293b;
   border-color: #334155;
   border-bottom-color: #1e293b;
+  color: #f8fafc;
+}
+
+.fone-dark .fone-notebook tab:checked label {
+  color: #f8fafc;
 }
 
 .fone-tab-hibernated {
-  opacity: 0.62;
+  opacity: 0.68;
   font-style: italic;
 }
 
 .fone-tab-close {
-  min-width: 18px;
-  min-height: 18px;
-  padding: 0 4px;
+  min-width: 20px;
+  min-height: 20px;
+  padding: 0 5px;
   border-radius: 999px;
   border: none;
   background: transparent;
+  background-image: none;
+  color: #475569;
   box-shadow: none;
-  font-size: 11px;
+  font-size: 12px;
+  font-weight: 700;
 }
 
-.fone-tab-close:hover {
+.fone-tab-close label {
+  color: #475569;
+}
+
+.fone-dark .fone-tab-close,
+.fone-dark .fone-tab-close label {
+  color: #94a3b8;
+}
+
+.fone-tab-close:hover,
+.fone-tab-close:hover label {
   background-color: rgba(239, 68, 68, 0.16);
   color: #dc2626;
 }
@@ -217,19 +320,34 @@ window.fone-window.fone-private .fone-toolbar {
   padding: 5px 10px;
   background-color: #f1f5f9;
   border-top: 1px solid #cbd5e1;
+  color: #0f172a;
 }
 
-.fone-dark .fone-findbar {
+.fone-findbar label {
+  color: #0f172a;
+}
+
+.fone-dark .fone-findbar,
+.fone-dark .fone-findbar label {
   background-color: #1e293b;
   border-top-color: #334155;
+  color: #e2e8f0;
 }
 
 .fone-hibernated-box {
   background-color: #f8fafc;
 }
 
+.fone-hibernated-box label {
+  color: #475569;
+}
+
 .fone-dark .fone-hibernated-box {
   background-color: #0f172a;
+}
+
+.fone-dark .fone-hibernated-box label {
+  color: #94a3b8;
 }
 
 .fone-status-strip {
