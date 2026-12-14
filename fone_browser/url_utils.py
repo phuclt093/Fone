@@ -43,7 +43,10 @@ def normalize_input(raw: str, search_engine: str = "google") -> str:
 
 def display_host(url: str) -> str:
     """Rút gọn tên miền hiển thị cho nhãn tab hoặc thanh gợi ý."""
-    if not url or url.startswith("fone://"):
+    low = (url or "").strip().lower()
+    if low == "fone://settings":
+        return "Cài đặt"
+    if not low or low.startswith("fone://"):
         return "Tab mới"
     try:
         parsed = urlparse(url)

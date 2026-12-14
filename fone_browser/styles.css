@@ -1,4 +1,4 @@
-/* Fone Browser — Firefox Proton–grade Graphite & Alabaster UI (GTK3) */
+/* Fone Browser — Firefox Proton–grade Graphite & Alabaster UI (GTK3, zero focus/border artifacts) */
 
 window.fone-window {
   background-color: #f9f9fb;
@@ -11,6 +11,30 @@ window.fone-window.fone-dark {
   color: #fbfbfe;
 }
 
+/* Xóa triệt để viền chấm đứt nét GTK3 focus & khung lồng dư thừa trên mọi nút/icon */
+window.fone-window button,
+window.fone-window button:focus,
+window.fone-window button:active,
+window.fone-window entry,
+window.fone-window entry:focus,
+window.fone-window image,
+window.fone-window label {
+  outline: none;
+  outline-width: 0;
+  outline-style: none;
+  outline-offset: 0;
+  -gtk-outline-radius: 0;
+}
+
+window.fone-window button image,
+window.fone-window button label {
+  background: transparent;
+  background-color: transparent;
+  background-image: none;
+  border: none;
+  box-shadow: none;
+}
+
 /* ---------- 1. CSD HEADERBAR (Dải tab gọn chuẩn Firefox Proton) ---------- */
 headerbar.fone-headerbar {
   min-height: 40px;
@@ -18,6 +42,7 @@ headerbar.fone-headerbar {
   background-color: #e6e6ec;
   background-image: none;
   border: none;
+  border-radius: 0;
   box-shadow: none;
 }
 
@@ -42,22 +67,37 @@ headerbar.fone-headerbar button.titlebutton {
   color: #3f3e4a;
 }
 
+headerbar.fone-headerbar button.titlebutton image {
+  color: #3f3e4a;
+}
+
 headerbar.fone-headerbar button.titlebutton:hover {
-  background-color: rgba(21, 20, 26, 0.08);
+  background-color: rgba(21, 20, 26, 0.09);
   color: #15141a;
 }
 
-.fone-dark headerbar.fone-headerbar button.titlebutton {
+headerbar.fone-headerbar button.titlebutton:hover image {
+  color: #15141a;
+}
+
+.fone-dark headerbar.fone-headerbar button.titlebutton,
+.fone-dark headerbar.fone-headerbar button.titlebutton image {
   color: #d6d6df;
 }
 
 .fone-dark headerbar.fone-headerbar button.titlebutton:hover {
   background-color: rgba(255, 255, 255, 0.12);
+}
+
+.fone-dark headerbar.fone-headerbar button.titlebutton:hover image {
   color: #ffffff;
 }
 
 headerbar.fone-headerbar button.titlebutton.close:hover {
   background-color: #e5484d;
+}
+
+headerbar.fone-headerbar button.titlebutton.close:hover image {
   color: #ffffff;
 }
 
@@ -68,7 +108,7 @@ headerbar.fone-headerbar button.titlebutton.close:hover {
   margin: 0;
 }
 
-/* Tab kiểu Proton Floating Pill đều nhau, dịu mắt, không gạch cam gắt */
+/* Tab kiểu Proton Floating Pill đồng đều, phản hồi tức thì */
 .fone-tab-item {
   padding: 0 6px 0 10px;
   margin: 0 3px 0 0;
@@ -77,7 +117,6 @@ headerbar.fone-headerbar button.titlebutton.close:hover {
   background-color: transparent;
   border: none;
   box-shadow: none;
-  transition: background-color 110ms ease;
 }
 
 .fone-tab-item.pinned {
@@ -95,17 +134,17 @@ headerbar.fone-headerbar button.titlebutton.close:hover {
 
 .fone-tab-item.active {
   background-color: #ffffff;
-  box-shadow: 0 1px 2px rgba(21, 20, 26, 0.12), 0 0 0 1px rgba(21, 20, 26, 0.05);
+  box-shadow: 0 1px 2px rgba(21, 20, 26, 0.12);
 }
 
 .fone-dark .fone-tab-item.active {
   background-color: #42414d;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
 }
 
 .fone-private .fone-tab-item.active {
   background-color: #3a2b66;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.32);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
 .fone-tab-favicon {
@@ -170,6 +209,9 @@ headerbar.fone-headerbar button.titlebutton.close:hover {
 
 .fone-tab-close:hover {
   background-color: rgba(21, 20, 26, 0.1);
+}
+
+.fone-tab-close:hover image {
   color: #15141a;
 }
 
@@ -178,9 +220,11 @@ headerbar.fone-headerbar button.titlebutton.close:hover {
   color: #9e9ea9;
 }
 
-.fone-dark .fone-tab-close:hover,
-.fone-dark .fone-tab-close:hover image {
+.fone-dark .fone-tab-close:hover {
   background-color: rgba(255, 255, 255, 0.14);
+}
+
+.fone-dark .fone-tab-close:hover image {
   color: #ffffff;
 }
 
@@ -203,6 +247,9 @@ headerbar.fone-headerbar button.titlebutton.close:hover {
 
 .fone-add-tab-btn:hover {
   background-color: rgba(21, 20, 26, 0.08);
+}
+
+.fone-add-tab-btn:hover image {
   color: #15141a;
 }
 
@@ -211,9 +258,11 @@ headerbar.fone-headerbar button.titlebutton.close:hover {
   color: #d0d0da;
 }
 
-.fone-dark .fone-add-tab-btn:hover,
-.fone-dark .fone-add-tab-btn:hover image {
+.fone-dark .fone-add-tab-btn:hover {
   background-color: rgba(255, 255, 255, 0.12);
+}
+
+.fone-dark .fone-add-tab-btn:hover image {
   color: #ffffff;
 }
 
@@ -319,7 +368,7 @@ headerbar.fone-headerbar button.titlebutton.close:hover {
 }
 
 .fone-dark .fone-icon-btn.active-toggle {
-  background-color: rgba(255, 255, 255, 0.12);
+  background-color: rgba(255, 255, 255, 0.13);
 }
 
 /* Khung Omnibox thụt nhẹ chuẩn Firefox (#1C1B22 bên trong #2B2A33) */
@@ -329,7 +378,6 @@ headerbar.fone-headerbar button.titlebutton.close:hover {
   border-radius: 6px;
   border: 1px solid #d7d7df;
   background-color: #efeff4;
-  transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
 }
 
 .fone-omnibox:hover {
@@ -340,7 +388,6 @@ headerbar.fone-headerbar button.titlebutton.close:hover {
 .fone-omnibox.focused {
   border-color: #ff6b4a;
   background-color: #ffffff;
-  box-shadow: 0 0 0 1px rgba(255, 107, 74, 0.35);
 }
 
 .fone-dark .fone-omnibox {
@@ -356,7 +403,6 @@ headerbar.fone-headerbar button.titlebutton.close:hover {
 .fone-dark .fone-omnibox.focused {
   border-color: #ff6b4a;
   background-color: #1c1b22;
-  box-shadow: 0 0 0 1px rgba(255, 107, 74, 0.42);
 }
 
 .fone-omni-inline-btn {
@@ -384,9 +430,11 @@ headerbar.fone-headerbar button.titlebutton.close:hover {
   color: #b4b4c2;
 }
 
-.fone-dark .fone-omni-inline-btn:hover,
-.fone-dark .fone-omni-inline-btn:hover image {
+.fone-dark .fone-omni-inline-btn:hover {
   background-color: rgba(255, 255, 255, 0.11);
+}
+
+.fone-dark .fone-omni-inline-btn:hover image {
   color: #ffffff;
 }
 
@@ -509,7 +557,7 @@ headerbar.fone-headerbar button.titlebutton.close:hover {
 /* ---------- 4. THANH SIDEBAR DỌC BÊN TRÁI (CHUẨN FIREFOX SIDEBAR RAIL) ---------- */
 .fone-sidebar-rail {
   min-width: 40px;
-  padding: 6px 4px;
+  padding: 6px 5px;
   background-color: #f4f4f7;
   border-right: 1px solid #dcdcde;
 }
@@ -543,6 +591,9 @@ headerbar.fone-headerbar button.titlebutton.close:hover {
 
 .fone-rail-btn:hover {
   background-color: rgba(21, 20, 26, 0.08);
+}
+
+.fone-rail-btn:hover image {
   color: #15141a;
 }
 
@@ -551,9 +602,11 @@ headerbar.fone-headerbar button.titlebutton.close:hover {
   color: #c8c8d4;
 }
 
-.fone-dark .fone-rail-btn:hover,
-.fone-dark .fone-rail-btn:hover image {
+.fone-dark .fone-rail-btn:hover {
   background-color: rgba(255, 255, 255, 0.11);
+}
+
+.fone-dark .fone-rail-btn:hover image {
   color: #ffffff;
 }
 
@@ -561,9 +614,15 @@ headerbar.fone-headerbar button.titlebutton.close:hover {
   background-color: rgba(21, 20, 26, 0.11);
 }
 
-.fone-dark .fone-rail-btn.rail-active,
-.fone-dark .fone-rail-btn.rail-active image {
+.fone-rail-btn.rail-active image {
+  color: #15141a;
+}
+
+.fone-dark .fone-rail-btn.rail-active {
   background-color: rgba(255, 255, 255, 0.14);
+}
+
+.fone-dark .fone-rail-btn.rail-active image {
   color: #ffffff;
 }
 

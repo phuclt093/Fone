@@ -15,6 +15,7 @@ if str(ROOT) not in sys.path:
 from fone_browser.adblock import build_content_blocker_json, build_content_blocker_rules
 from fone_browser.config import DEFAULT_CONFIG, load_config, save_config
 from fone_browser.ram_monitor import measure_browser_memory
+from fone_browser.settings_page import render_settings_html
 from fone_browser.start_page import render_newtab_html
 from fone_browser.storage import BrowserStorage
 from fone_browser import updater
@@ -39,7 +40,9 @@ class TestUrlUtils(unittest.TestCase):
     def test_display_host_and_internal(self) -> None:
         self.assertEqual(display_host("https://www.github.com/abc"), "github.com")
         self.assertEqual(display_host("fone://newtab"), "Tab mới")
+        self.assertEqual(display_host("fone://settings"), "Cài đặt")
         self.assertTrue(is_internal_url("fone://newtab"))
+        self.assertTrue(is_internal_url("fone://settings"))
         self.assertFalse(is_internal_url("https://example.com"))
 
 
@@ -129,6 +132,13 @@ class TestAdBlockAndRamAndStartPage(unittest.TestCase):
             show_ram=False,
         )
         self.assertNotIn("92 MB", html_no_ram)
+
+    def test_settings_page_renders_html(self) -> None:
+        doc = render_settings_html(DEFAULT_CONFIG, ram_mb=140.0, tab_count=3, hibernated_count=1)
+        self.assertIn("<!DOCTYPE html>", doc)
+        self.assertIn("Cài đặt Fone", doc)
+        self.assertIn("foneSettings", doc)
+        self.assertIn("140 MB", doc)
 
     def test_updater_semver_and_fallback(self) -> None:
         self.assertEqual(updater.compare_versions("0.2.0", "0.1.0"), 1)

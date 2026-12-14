@@ -1,21 +1,21 @@
 {
-  "version": "0.1.8",
-  "tag_name": "v0.1.8",
-  "html_url": "https://github.com/phuclt093/Fone/releases/tag/v0.1.8",
-  "notes": "Thiết kế lại giao diện chuẩn Firefox Proton 3 tầng graphite dịu mắt: tab đều nhau (bỏ gạch cam gắt), đưa khiên chặn quảng cáo vào đầu thanh địa chỉ, thêm icon thanh dấu trang liền mạch và thanh Sidebar dọc bên trái (Ctrl+Shift+S).",
-  "published_at": "2026-12-14T07:39:00Z",
+  "version": "0.1.9",
+  "tag_name": "v0.1.9",
+  "html_url": "https://github.com/phuclt093/Fone/releases/tag/v0.1.9",
+  "notes": "Mở trang Cài đặt dạng tab đầy đủ chuẩn Firefox (fone://settings), sửa triệt để lỗi viền focus đứt nét và khung lồng icon, thêm favicon thật cho thanh dấu trang, và tăng tốc mạnh WebKit (trần RAM thích ứng tới 2048 MB, prefetch DNS khi rê chuột, nạp sẵn bộ lọc quảng cáo ~1ms).",
+  "published_at": "2026-12-14T07:54:00Z",
   "assets": [
     {
-      "name": "Fone-Setup-0.1.8.exe",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.8/Fone-Setup-0.1.8.exe"
+      "name": "Fone-Setup-0.1.9.exe",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.9/Fone-Setup-0.1.9.exe"
     },
     {
-      "name": "Fone-Portable-0.1.8-win64.zip",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.8/Fone-Portable-0.1.8-win64.zip"
+      "name": "Fone-Portable-0.1.9-win64.zip",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.9/Fone-Portable-0.1.9-win64.zip"
     },
     {
-      "name": "fone_0.1.8_amd64.deb",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.8/fone_0.1.8_amd64.deb"
+      "name": "fone_0.1.9_amd64.deb",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.9/fone_0.1.9_amd64.deb"
     }
   ]
 }
