@@ -29,7 +29,13 @@ from .settings_page import render_settings_html  # noqa: E402
 from .start_page import render_newtab_html  # noqa: E402
 from .storage import BrowserStorage  # noqa: E402
 from .updater import DOWNLOAD_PAGE, download_deb, fetch_latest_release, install_deb  # noqa: E402
-from .url_utils import SEARCH_ENGINES, display_host, is_internal_url, normalize_input  # noqa: E402
+from .url_utils import (  # noqa: E402
+    SEARCH_ENGINES,
+    display_host,
+    is_internal_url,
+    normalize_input,
+    parse_dropped_url_payload,
+)
 
 
 def _sym_icon(name: str, size: Gtk.IconSize = Gtk.IconSize.MENU) -> Gtk.Image:
@@ -91,40 +97,6 @@ _BM_DRAG_SRC_TARGETS = [_TE_BM, _TE_MOZ, _TE_URI, _TE_UTF8, _TE_TXT]
 _BM_DROP_TARGETS = [_TE_BM, _TE_TAB, _TE_MOZ, _TE_URI, _TE_UTF8, _TE_TXT]
 _TAB_DROP_TARGETS = [_TE_TAB, _TE_BM, _TE_MOZ, _TE_URI, _TE_UTF8, _TE_TXT]
 _URL_DROP_TARGETS = [_TE_BM, _TE_MOZ, _TE_URI, _TE_UTF8, _TE_TXT]
-
-
-def parse_dropped_url_payload(info: int, raw_bytes: bytes, text: Optional[str], uris: Optional[List[str]]) -> Tuple[str, str]:
-    """Tách (url, title) từ dữ liệu Drag & Drop của GTK / WebKit / Firefox / trình duyệt ngoài."""
-    if info == _DND_MOZ_URL and raw_bytes:
-        for enc in ("utf-16-le", "utf-8"):
-            try:
-                decoded = raw_bytes.decode(enc, errors="ignore").replace("\x00", "").strip()
-                lines = [ln.strip() for ln in decoded.splitlines() if ln.strip()]
-                if lines and lines[0].startswith(("http://", "https://", "file://")):
-                    url = lines[0]
-                    title = lines[1] if len(lines) > 1 else ""
-                    return url, title
-            except Exception:
-                pass
-
-    if uris:
-        for u in uris:
-            u = (u or "").strip()
-            if u.startswith(("http://", "https://", "file://")):
-                return u, ""
-
-    if text:
-        lines = [ln.strip() for ln in text.splitlines() if ln.strip() and not ln.strip().startswith("#")]
-        if lines:
-            first = lines[0]
-            title = lines[1] if len(lines) > 1 and not lines[1].startswith(("http://", "https://")) else ""
-            if first.startswith(("http://", "https://", "file://")):
-                return first, title
-            norm = normalize_input(first)
-            if norm.startswith(("http://", "https://")) and "search?q=" not in norm and "?q=" not in norm:
-                return norm, title
-
-    return "", ""
 
 
 class BrowserTab:
@@ -2032,7 +2004,7 @@ class FoneWindow(Gtk.ApplicationWindow):
         raw = selection.get_data() or b""
         uris = selection.get_uris() if info == _DND_URI_LIST else None
         txt = selection.get_text() if info in (_DND_TEXT, _DND_URI_LIST) else None
-        return parse_dropped_url_payload(info, raw, txt, uris)
+        return parse_dropped_url_payload(info == _DND_MOZ_URL, raw, txt, uris)
 
     def _on_url_drag_data_get(self, _w, _ctx, selection: Gtk.SelectionData, info: int, _time: int) -> None:
         tab = self.current_tab()

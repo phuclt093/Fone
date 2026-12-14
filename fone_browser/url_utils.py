@@ -60,3 +60,42 @@ def display_host(url: str) -> str:
 
 def is_internal_url(url: str) -> bool:
     return (url or "").strip().lower().startswith("fone://")
+
+
+def parse_dropped_url_payload(
+    is_moz_url: bool,
+    raw_bytes: bytes,
+    text: str | None,
+    uris: list[str] | None,
+) -> tuple[str, str]:
+    """Tách (url, title) từ dữ liệu Drag & Drop (text/x-moz-url, text/uri-list, text/plain)."""
+    if is_moz_url and raw_bytes:
+        for enc in ("utf-16-le", "utf-8"):
+            try:
+                decoded = raw_bytes.decode(enc, errors="ignore").replace("\x00", "").strip()
+                lines = [ln.strip() for ln in decoded.splitlines() if ln.strip()]
+                if lines and lines[0].startswith(("http://", "https://", "file://")):
+                    url = lines[0]
+                    title = lines[1] if len(lines) > 1 else ""
+                    return url, title
+            except Exception:
+                pass
+
+    if uris:
+        for u in uris:
+            u = (u or "").strip()
+            if u.startswith(("http://", "https://", "file://")):
+                return u, ""
+
+    if text:
+        lines = [ln.strip() for ln in text.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+        if lines:
+            first = lines[0]
+            title = lines[1] if len(lines) > 1 and not lines[1].startswith(("http://", "https://")) else ""
+            if first.startswith(("http://", "https://", "file://")):
+                return first, title
+            norm = normalize_input(first)
+            if norm.startswith(("http://", "https://")) and "search?q=" not in norm and "?q=" not in norm:
+                return norm, title
+
+    return "", ""

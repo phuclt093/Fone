@@ -19,7 +19,7 @@ from fone_browser.settings_page import render_settings_html
 from fone_browser.start_page import render_newtab_html
 from fone_browser.storage import BrowserStorage
 from fone_browser import updater
-from fone_browser.url_utils import display_host, is_internal_url, normalize_input
+from fone_browser.url_utils import display_host, is_internal_url, normalize_input, parse_dropped_url_payload
 
 
 class TestUrlUtils(unittest.TestCase):
@@ -151,18 +151,16 @@ class TestAdBlockAndRamAndStartPage(unittest.TestCase):
         self.assertIn("140 MB", doc)
 
     def test_dnd_url_payload_parser(self) -> None:
-        from fone_browser.app import _DND_MOZ_URL, _DND_TEXT, _DND_URI_LIST, parse_dropped_url_payload
-
         moz = "https://github.com/phuclt093\nGitHub Profile".encode("utf-16-le")
-        u, t = parse_dropped_url_payload(_DND_MOZ_URL, moz, None, None)
+        u, t = parse_dropped_url_payload(True, moz, None, None)
         self.assertEqual(u, "https://github.com/phuclt093")
         self.assertEqual(t, "GitHub Profile")
 
-        u2, t2 = parse_dropped_url_payload(_DND_URI_LIST, b"", None, ["https://keypod.pages.dev"])
+        u2, t2 = parse_dropped_url_payload(False, b"", None, ["https://keypod.pages.dev"])
         self.assertEqual(u2, "https://keypod.pages.dev")
         self.assertEqual(t2, "")
 
-        u3, _ = parse_dropped_url_payload(_DND_TEXT, b"", "offitpod.pages.dev", None)
+        u3, _ = parse_dropped_url_payload(False, b"", "offitpod.pages.dev", None)
         self.assertEqual(u3, "https://offitpod.pages.dev")
 
     def test_updater_semver_and_fallback(self) -> None:
