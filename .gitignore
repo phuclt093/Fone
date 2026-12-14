@@ -5,5 +5,7 @@ __pycache__/
 dist/
 build/
 build-win/
+platform/windows/bin/
+platform/windows/obj/
 .wrangler/
 
