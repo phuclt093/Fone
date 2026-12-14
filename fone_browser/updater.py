@@ -158,7 +158,8 @@ def install_deb(deb_path: Path) -> Tuple[bool, str]:
         )
         if proc.returncode == 0:
             return True, "Đã cập nhật Fone thành công! Hãy mở lại Fone để dùng bản mới."
-        if proc.returncode in (126, 127):
+        # Chỉ mã 126 mới là người dùng bấm Hủy mật khẩu; mã 127 (không có auth agent) → fallback xdg-open
+        if proc.returncode == 126:
             return False, "Bạn đã hủy xác thực cài đặt."
     if shutil.which("xdg-open"):
         subprocess.Popen(["xdg-open", str(deb_path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
