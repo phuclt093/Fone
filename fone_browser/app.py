@@ -65,14 +65,15 @@ class BrowserTab:
         self.webview: Optional[WebKit2.WebView] = None
         self.placeholder: Optional[Gtk.Widget] = None
 
-        # Nút tab kiểu Proton Floating Pill căn giữa chuẩn theo chiều dọc
+        # Nút tab kiểu Proton Floating Pill đồng đều chuẩn Firefox (210x32)
         self.tab_widget = Gtk.EventBox()
         self.tab_widget.set_visible_window(True)
         self.tab_widget.set_valign(Gtk.Align.CENTER)
+        self.tab_widget.set_size_request(210, 32)
         self.tab_widget.get_style_context().add_class("fone-tab-item")
         self.tab_widget.connect("button-press-event", self._on_tab_press)
 
-        inner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
+        inner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         self.favicon_img = Gtk.Image()
         self.favicon_img.get_style_context().add_class("fone-tab-favicon")
 
@@ -84,7 +85,7 @@ class BrowserTab:
         self.tab_label.get_style_context().add_class("fone-tab-title")
         self.tab_label.set_ellipsize(Pango.EllipsizeMode.END)
         self.tab_label.set_max_width_chars(24)
-        self.tab_label.set_width_chars(13)
+        self.tab_label.set_width_chars(16)
         self.tab_label.set_xalign(0.0)
 
         self.close_btn = Gtk.Button()
@@ -129,10 +130,12 @@ class BrowserTab:
         sc = self.tab_widget.get_style_context()
         if self.pinned:
             sc.add_class("pinned")
+            self.tab_widget.set_size_request(36, 32)
             self.tab_label.hide()
             self.close_btn.hide()
         else:
             sc.remove_class("pinned")
+            self.tab_widget.set_size_request(210, 32)
             self.tab_label.show()
             self.close_btn.show()
         self.update_tab_label()
@@ -405,6 +408,7 @@ class FoneWindow(Gtk.ApplicationWindow):
         self._last_reload_loading: Optional[bool] = None
         self._last_bm_state: Optional[bool] = None
         self._last_sec_mode: Optional[str] = None
+        self._sidebar_panel_mode: Optional[str] = None
 
         self.set_default_size(1280, 820)
         self.set_position(Gtk.WindowPosition.CENTER)
@@ -552,28 +556,41 @@ class FoneWindow(Gtk.ApplicationWindow):
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.add(root)
 
-        # ---- 2. THANH ĐIỀU HƯỚNG & OMNIBOX PILL CAO CẤP ----
+        # ---- 2. KHỐI CHROME LIỀN MẠCH (Toolbar + Bookmarks Bar trên cùng nền #2B2A33 chuẩn Firefox) ----
+        chrome_top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        chrome_top.get_style_context().add_class("fone-chrome-top")
+        root.pack_start(chrome_top, False, False, 0)
+
         tb = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=3)
         tb.get_style_context().add_class("fone-toolbar")
-        root.pack_start(tb, False, False, 0)
+        chrome_top.pack_start(tb, False, False, 0)
 
+        self.btn_sidebar = self._make_sym_btn(
+            "sidebar-show-symbolic",
+            "Bật / Tắt thanh bên trái (Ctrl+Shift+S)",
+            lambda _b: self._set_show_sidebar_rail(not bool(self.config.get("show_sidebar_rail", True))),
+        )
         self.btn_back = self._make_sym_btn("go-previous-symbolic", "Quay lại (Alt+←)", lambda _b: self._go_back())
         self.btn_fwd = self._make_sym_btn("go-next-symbolic", "Đi tiếp (Alt+→)", lambda _b: self._go_forward())
         self.btn_reload = self._make_sym_btn("view-refresh-symbolic", "Tải lại / Dừng (Ctrl+R)", lambda _b: self._reload_or_stop())
-        self.btn_home = self._make_sym_btn(
-            "go-home-symbolic",
-            "Trang chủ Fone",
-            lambda _b: self._navigate_current(self.config.get("homepage", "fone://newtab")),
-        )
 
+        tb.pack_start(self.btn_sidebar, False, False, 0)
         tb.pack_start(self.btn_back, False, False, 0)
         tb.pack_start(self.btn_fwd, False, False, 0)
         tb.pack_start(self.btn_reload, False, False, 0)
-        tb.pack_start(self.btn_home, False, False, 0)
 
-        # Omnibox pill: icon HTTPS/tìm kiếm + Entry trong suốt + nút sao Bookmark nằm gọn bên trong
-        self.omnibox_wrap = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        # Omnibox thụt nhẹ chuẩn Firefox: [🛡 Shield] [🔒 HTTPS] [URL] [Zoom%] [★ Star]
+        self.omnibox_wrap = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=3)
         self.omnibox_wrap.get_style_context().add_class("fone-omnibox")
+
+        self.btn_shield = Gtk.Button()
+        self.btn_shield.set_image(_sym_icon("security-high-symbolic", Gtk.IconSize.MENU))
+        self.btn_shield.set_relief(Gtk.ReliefStyle.NONE)
+        self.btn_shield.set_valign(Gtk.Align.CENTER)
+        self.btn_shield.get_style_context().add_class("fone-omni-inline-btn")
+        self.btn_shield.set_tooltip_text("Bảo vệ & Tối ưu RAM Fone")
+        self.btn_shield.connect("clicked", self._show_shield_popover)
+        self.omnibox_wrap.pack_start(self.btn_shield, False, False, 0)
 
         self.sec_icon = _sym_icon("system-search-symbolic", Gtk.IconSize.MENU)
         self.sec_icon.get_style_context().add_class("fone-omni-icon")
@@ -612,7 +629,8 @@ class FoneWindow(Gtk.ApplicationWindow):
         self.btn_bookmark = Gtk.Button()
         self.btn_bookmark.set_image(_sym_icon("non-starred-symbolic", Gtk.IconSize.MENU))
         self.btn_bookmark.set_relief(Gtk.ReliefStyle.NONE)
-        self.btn_bookmark.get_style_context().add_class("fone-omni-star")
+        self.btn_bookmark.set_valign(Gtk.Align.CENTER)
+        self.btn_bookmark.get_style_context().add_class("fone-omni-inline-btn")
         self.btn_bookmark.set_tooltip_text("Đánh dấu trang (Ctrl+D)")
         self.btn_bookmark.connect("clicked", lambda _b: self._toggle_bookmark())
         self.omnibox_wrap.pack_end(self.btn_bookmark, False, False, 0)
@@ -620,11 +638,9 @@ class FoneWindow(Gtk.ApplicationWindow):
 
         tb.pack_start(self.omnibox_wrap, True, True, 8)
 
-        self.btn_shield = self._make_sym_btn("security-high-symbolic", "Tối ưu RAM & Chặn quảng cáo", self._show_shield_popover)
         self.btn_downloads = self._make_sym_btn("folder-download-symbolic", "Tệp đã tải", self._show_downloads_popover)
         self.btn_menu = self._make_sym_btn("open-menu-symbolic", "Menu Fone", self._show_main_menu)
 
-        tb.pack_start(self.btn_shield, False, False, 0)
         tb.pack_start(self.btn_downloads, False, False, 0)
         tb.pack_start(self.btn_menu, False, False, 0)
 
@@ -640,7 +656,7 @@ class FoneWindow(Gtk.ApplicationWindow):
         bm_scroll.add(self.bookmarks_box)
         self.bookmarks_bar.pack_start(bm_scroll, True, True, 0)
         bm_scroll.show_all()
-        root.pack_start(self.bookmarks_bar, False, False, 0)
+        chrome_top.pack_start(self.bookmarks_bar, False, False, 0)
         self.refresh_bookmarks_bar()
         self._sync_bookmarks_bar_visibility()
 
@@ -650,7 +666,74 @@ class FoneWindow(Gtk.ApplicationWindow):
         self.progress_bar.set_no_show_all(True)
         root.pack_start(self.progress_bar, False, False, 0)
 
-        # ---- 4. KHUNG HIỂN THỊ TRANG WEB + FLOATING PILL (KHÔNG CÒN STATUSBAR RƯỜM RÀ) ----
+        # ---- 4. KHUNG CHÍNH: SIDEBAR DỌC CHUẨN FIREFOX + PANEL PHỤ + TRANG WEB ----
+        main_body = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        root.pack_start(main_body, True, True, 0)
+
+        # 4A. Thanh công cụ dọc bên trái (40px — giống Firefox Sidebar Rail)
+        self.sidebar_rail = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        self.sidebar_rail.get_style_context().add_class("fone-sidebar-rail")
+        self.sidebar_rail.set_no_show_all(True)
+
+        self.btn_rail_bm = self._make_rail_btn(
+            "user-bookmarks-symbolic",
+            "Dấu trang (Bookmarks)",
+            lambda _b: self._toggle_sidebar_panel("bookmarks"),
+        )
+        self.btn_rail_hist = self._make_rail_btn(
+            "document-open-recent-symbolic",
+            "Lịch sử duyệt web (Ctrl+H)",
+            lambda _b: self._toggle_sidebar_panel("history"),
+        )
+        self.btn_rail_dl = self._make_rail_btn(
+            "folder-download-symbolic",
+            "Tệp đã tải xuống",
+            self._show_downloads_popover,
+        )
+        self.btn_rail_shield = self._make_rail_btn(
+            "security-high-symbolic",
+            "Trung tâm Tối ưu RAM & Chặn quảng cáo",
+            self._show_shield_popover,
+        )
+        self.btn_rail_settings = self._make_rail_btn(
+            "preferences-system-symbolic",
+            "Cài đặt Fone",
+            lambda _b: self._open_settings_dialog(),
+        )
+
+        self.sidebar_rail.pack_start(self.btn_rail_bm, False, False, 0)
+        self.sidebar_rail.pack_start(self.btn_rail_hist, False, False, 0)
+        self.sidebar_rail.pack_start(self.btn_rail_dl, False, False, 0)
+        self.sidebar_rail.pack_start(self.btn_rail_shield, False, False, 0)
+        self.sidebar_rail.pack_end(self.btn_rail_settings, False, False, 0)
+        for w in (self.btn_rail_bm, self.btn_rail_hist, self.btn_rail_dl, self.btn_rail_shield, self.btn_rail_settings):
+            w.show_all()
+        main_body.pack_start(self.sidebar_rail, False, False, 0)
+
+        # 4B. Panel phụ gắn bên cạnh (Dấu trang / Lịch sử mở rộng khi bấm trên thanh dọc)
+        self.sidebar_panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.sidebar_panel.get_style_context().add_class("fone-sidebar-panel")
+        self.sidebar_panel.set_size_request(256, -1)
+        self.sidebar_panel.set_no_show_all(True)
+
+        sp_head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.sidebar_title_lbl = Gtk.Label(label="Dấu trang", xalign=0.0)
+        self.sidebar_title_lbl.get_style_context().add_class("fone-sidebar-title")
+        sp_close = self._make_sym_btn("window-close-symbolic", "Đóng bảng bên", lambda _b: self._close_sidebar_panel())
+        sp_head.pack_start(self.sidebar_title_lbl, True, True, 2)
+        sp_head.pack_end(sp_close, False, False, 0)
+        self.sidebar_panel.pack_start(sp_head, False, False, 0)
+
+        sp_scroll = Gtk.ScrolledWindow()
+        sp_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.sidebar_list_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        sp_scroll.add(self.sidebar_list_box)
+        self.sidebar_panel.pack_start(sp_scroll, True, True, 0)
+        sp_head.show_all()
+        sp_scroll.show_all()
+        main_body.pack_start(self.sidebar_panel, False, False, 0)
+
+        # 4C. Khung hiển thị trang web + Floating hover pill
         overlay = Gtk.Overlay()
         self.stack = Gtk.Stack()
         self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
@@ -666,7 +749,8 @@ class FoneWindow(Gtk.ApplicationWindow):
         overlay.add_overlay(self.hover_pill)
         overlay.set_overlay_pass_through(self.hover_pill, True)
 
-        root.pack_start(overlay, True, True, 0)
+        main_body.pack_start(overlay, True, True, 0)
+        self._sync_sidebar_rail_visibility()
 
         # ---- 5. THANH TÌM KIẾM TRONG TRANG (Ctrl+F) ----
         self.find_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
@@ -698,6 +782,16 @@ class FoneWindow(Gtk.ApplicationWindow):
         b.set_image(_sym_icon(icon_name, Gtk.IconSize.MENU))
         b.set_relief(Gtk.ReliefStyle.NONE)
         b.get_style_context().add_class("fone-icon-btn")
+        b.set_tooltip_text(tooltip)
+        b.connect("clicked", cb)
+        return b
+
+    def _make_rail_btn(self, icon_name: str, tooltip: str, cb) -> Gtk.Button:
+        b = Gtk.Button()
+        b.set_image(_sym_icon(icon_name, Gtk.IconSize.MENU))
+        b.set_relief(Gtk.ReliefStyle.NONE)
+        b.set_halign(Gtk.Align.CENTER)
+        b.get_style_context().add_class("fone-rail-btn")
         b.set_tooltip_text(tooltip)
         b.connect("clicked", cb)
         return b
@@ -759,8 +853,14 @@ class FoneWindow(Gtk.ApplicationWindow):
         if ctrl and shift and key in (Gdk.KEY_b, Gdk.KEY_B):
             self._set_show_bookmarks_bar(not bool(self.config.get("show_bookmarks_bar", True)))
             return True
+        if ctrl and shift and key in (Gdk.KEY_s, Gdk.KEY_S):
+            self._set_show_sidebar_rail(not bool(self.config.get("show_sidebar_rail", True)))
+            return True
         if ctrl and not shift and key in (Gdk.KEY_h, Gdk.KEY_H):
-            self._show_library_popover(self.btn_bookmark, initial_page=1)
+            if bool(self.config.get("show_sidebar_rail", True)):
+                self._toggle_sidebar_panel("history")
+            else:
+                self._show_library_popover(self.btn_bookmark, initial_page=1)
             return True
         if ctrl and shift and key in (Gdk.KEY_h, Gdk.KEY_H):
             self.hibernate_background_tabs(notify=True)
@@ -1034,13 +1134,12 @@ class FoneWindow(Gtk.ApplicationWindow):
 
     # ---- Trung tâm Tối ưu (Shield Popover) & Menu chính ----
     def _sync_shield_icon(self) -> None:
-        sc = self.btn_shield.get_style_context()
         if self.adblock_enabled:
-            sc.add_class("accent-on")
             self.btn_shield.set_image(_sym_icon("security-high-symbolic"))
+            self.btn_shield.set_tooltip_text("Đang chặn quảng cáo & tracker · Bấm để mở Trung tâm Tối ưu")
         else:
-            sc.remove_class("accent-on")
             self.btn_shield.set_image(_sym_icon("security-low-symbolic"))
+            self.btn_shield.set_tooltip_text("Chặn quảng cáo đang tắt · Bấm để bật lại")
 
     def _show_shield_popover(self, button: Gtk.Widget) -> None:
         pop = Gtk.Popover.new(button)
@@ -1150,7 +1249,12 @@ class FoneWindow(Gtk.ApplicationWindow):
             ("Ẩn thanh dấu trang  (Ctrl+Shift+B)" if bm_bar_on else "Hiện thanh dấu trang  (Ctrl+Shift+B)"),
             lambda: self._set_show_bookmarks_bar(not bm_bar_on),
         )
-        add_item("Bookmark & Lịch sử  (Ctrl+H)", lambda: self._show_library_popover(self.btn_bookmark))
+        rail_on = bool(self.config.get("show_sidebar_rail", True))
+        add_item(
+            ("Ẩn thanh bên trái  (Ctrl+Shift+S)" if rail_on else "Hiện thanh bên trái  (Ctrl+Shift+S)"),
+            lambda: self._set_show_sidebar_rail(not rail_on),
+        )
+        add_item("Bookmark & Lịch sử  (Ctrl+H)", lambda: self._toggle_sidebar_panel("history") if rail_on else self._show_library_popover(self.btn_bookmark))
         add_item("Tìm trong trang  (Ctrl+F)", self._show_find_bar)
         add_item("In trang / Xuất PDF  (Ctrl+P)", self._print_current_page)
         add_item("Toàn màn hình  (F11)", self._toggle_fullscreen)
@@ -1240,6 +1344,78 @@ class FoneWindow(Gtk.ApplicationWindow):
         for t in targets:
             self.close_tab(t)
 
+    def _sync_sidebar_rail_visibility(self) -> None:
+        show = bool(self.config.get("show_sidebar_rail", True))
+        if show:
+            self.sidebar_rail.show()
+        else:
+            self.sidebar_rail.hide()
+            self._close_sidebar_panel()
+
+    def _set_show_sidebar_rail(self, enabled: bool) -> None:
+        self.config["show_sidebar_rail"] = bool(enabled)
+        save_config(self.config)
+        self._sync_sidebar_rail_visibility()
+        self.show_floating_hint("Đã hiện thanh bên trái (Ctrl+Shift+S)." if enabled else "Đã ẩn thanh bên trái (Ctrl+Shift+S).")
+
+    def _close_sidebar_panel(self) -> None:
+        self._sidebar_panel_mode = None
+        self.sidebar_panel.hide()
+        self.btn_sidebar.get_style_context().remove_class("active-toggle")
+        self.btn_rail_bm.get_style_context().remove_class("rail-active")
+        self.btn_rail_hist.get_style_context().remove_class("rail-active")
+
+    def _toggle_sidebar_panel(self, mode: str) -> None:
+        if self._sidebar_panel_mode == mode and self.sidebar_panel.get_visible():
+            self._close_sidebar_panel()
+            return
+        self._sidebar_panel_mode = mode
+        self.btn_sidebar.get_style_context().add_class("active-toggle")
+        self.btn_rail_bm.get_style_context().remove_class("rail-active")
+        self.btn_rail_hist.get_style_context().remove_class("rail-active")
+        if mode == "bookmarks":
+            self.btn_rail_bm.get_style_context().add_class("rail-active")
+            self.sidebar_title_lbl.set_text("Dấu trang")
+        else:
+            self.btn_rail_hist.get_style_context().add_class("rail-active")
+            self.sidebar_title_lbl.set_text("Lịch sử duyệt web")
+        self._populate_sidebar_panel(mode)
+        self.sidebar_panel.show()
+
+    def _populate_sidebar_panel(self, mode: str) -> None:
+        for child in list(self.sidebar_list_box.get_children()):
+            self.sidebar_list_box.remove(child)
+            child.destroy()
+
+        rows = self.storage.list_bookmarks(80) if mode == "bookmarks" else self.storage.recent_history(80)
+        if not rows:
+            empty = Gtk.Label(
+                label=("Chưa có dấu trang nào.\nBấm ★ trên thanh địa chỉ để lưu." if mode == "bookmarks" else "Chưa có lịch sử duyệt web.")
+            )
+            empty.get_style_context().add_class("fone-pop-sub")
+            empty.set_margin_top(16)
+            self.sidebar_list_box.pack_start(empty, False, False, 0)
+        else:
+            icon_name = "starred-symbolic" if mode == "bookmarks" else "web-browser-symbolic"
+            for r in rows:
+                url = str(r.get("url") or "")
+                title = str(r.get("title") or display_host(url))
+                short = title if len(title) <= 28 else title[:27] + "…"
+                btn = Gtk.Button()
+                btn.set_relief(Gtk.ReliefStyle.NONE)
+                btn.get_style_context().add_class("fone-sidebar-item")
+                btn.set_tooltip_text(f"{title}\n{url}")
+                row_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=7)
+                row_box.pack_start(_sym_icon(icon_name, Gtk.IconSize.MENU), False, False, 0)
+                lbl = Gtk.Label(label=short, xalign=0.0)
+                lbl.set_ellipsize(Pango.EllipsizeMode.END)
+                row_box.pack_start(lbl, True, True, 0)
+                btn.add(row_box)
+                btn.connect("clicked", lambda _b, u=url: self._navigate_current(u))
+                self.sidebar_list_box.pack_start(btn, False, False, 0)
+
+        self.sidebar_list_box.show_all()
+
     def _sync_bookmarks_bar_visibility(self) -> None:
         if bool(self.config.get("show_bookmarks_bar", True)):
             self.bookmarks_bar.show()
@@ -1265,10 +1441,16 @@ class FoneWindow(Gtk.ApplicationWindow):
             url = str(item.get("url") or "")
             title = str(item.get("title") or display_host(url))
             short = title if len(title) <= 22 else title[:21] + "…"
-            btn = Gtk.Button(label=short)
+            btn = Gtk.Button()
             btn.set_relief(Gtk.ReliefStyle.NONE)
             btn.get_style_context().add_class("fone-bm-item")
             btn.set_tooltip_text(f"{title}\n{url}")
+
+            inner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
+            icon_name = "go-home-symbolic" if is_internal_url(url) else "web-browser-symbolic"
+            inner.pack_start(_sym_icon(icon_name, Gtk.IconSize.MENU), False, False, 0)
+            inner.pack_start(Gtk.Label(label=short, xalign=0.0), False, False, 0)
+            btn.add(inner)
 
             def on_press(_w, ev: Gdk.EventButton, u=url, saved_flag=is_saved) -> bool:
                 if ev.button == 2:
@@ -1298,6 +1480,8 @@ class FoneWindow(Gtk.ApplicationWindow):
             self.bookmarks_box.pack_start(hint, False, False, 4)
 
         self.bookmarks_box.show_all()
+        if self._sidebar_panel_mode == "bookmarks" and self.sidebar_panel.get_visible():
+            self._populate_sidebar_panel("bookmarks")
 
     def _remove_bookmark_url(self, url: str) -> None:
         if url in self._bookmark_urls:
