@@ -70,7 +70,7 @@ Priority: optional
 Architecture: ${ARCH}
 Installed-Size: ${INSTALLED_KB}
 Maintainer: Fone Browser Contributors <fone@localhost>
-Depends: python3, python3-gi, gir1.2-gtk-3.0, gir1.2-webkit2-4.1
+Depends: python3, python3-gi, gir1.2-gtk-3.0, gir1.2-webkit2-4.1, gstreamer1.0-libav, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-plugins-ugly
 Description: Trình duyệt web siêu nhẹ tối ưu RAM & tốc độ
  Fone Browser là trình duyệt web gọn nhẹ chạy trên nhân WebKit2GTK 4.1 sẵn có
  của hệ điều hành (không dùng Electron). Hỗ trợ tự ngủ đông tab nền giải phóng

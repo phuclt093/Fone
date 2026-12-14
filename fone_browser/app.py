@@ -188,6 +188,10 @@ class BrowserTab:
         s.set_media_playback_requires_user_gesture(bool(cfg.get("block_autoplay", True)))
         s.set_auto_load_images(not self.lite_mode)
         s.set_enable_javascript(True)
+        if hasattr(s, "set_enable_mediasource"):
+            s.set_enable_mediasource(True)
+        if hasattr(s, "set_enable_encrypted_media"):
+            s.set_enable_encrypted_media(True)
         # Đặt font hiện đại không chân sắc nét (tránh WebKit rơi về DejaVu Serif gây vỡ chữ)
         s.set_default_font_family("Noto Sans")
         s.set_sans_serif_font_family("Noto Sans")
@@ -1400,19 +1404,118 @@ class FoneWindow(Gtk.ApplicationWindow):
 
         dlg.destroy()
 
+    def _create_update_progress_dialog(self, parent: Gtk.Window, title: str, subtitle: str) -> Dict:
+        dlg = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
+        dlg.set_title("Cập nhật Fone")
+        dlg.set_transient_for(parent)
+        dlg.set_modal(True)
+        dlg.set_resizable(False)
+        dlg.set_deletable(False)
+        dlg.set_position(Gtk.WindowPosition.CENTER_ON_PARENT)
+        dlg.set_default_size(400, 130)
+
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        outer.set_border_width(18)
+
+        head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        spinner = Gtk.Spinner()
+        spinner.start()
+        lbl_title = Gtk.Label()
+        lbl_title.set_markup(f"<b>{GLib.markup_escape_text(title)}</b>")
+        lbl_title.set_xalign(0.0)
+        lbl_title.set_line_wrap(True)
+        head.pack_start(spinner, False, False, 0)
+        head.pack_start(lbl_title, True, True, 0)
+        outer.pack_start(head, False, False, 0)
+
+        pbar = Gtk.ProgressBar()
+        pbar.set_show_text(True)
+        pbar.set_text("Đang xử lý…")
+        outer.pack_start(pbar, False, False, 2)
+
+        lbl_sub = Gtk.Label(label=subtitle)
+        lbl_sub.set_xalign(0.0)
+        lbl_sub.set_line_wrap(True)
+        lbl_sub.get_style_context().add_class("fone-pop-sub")
+        outer.pack_start(lbl_sub, False, False, 0)
+
+        dlg.add(outer)
+        dlg.show_all()
+
+        state: Dict = {"win": dlg, "title": lbl_title, "sub": lbl_sub, "pbar": pbar, "spinner": spinner, "pulse_id": 0, "pulsing": True}
+
+        def pulse_tick() -> bool:
+            if not state["pulsing"] or not dlg.get_visible():
+                state["pulse_id"] = 0
+                return False
+            pbar.pulse()
+            return True
+
+        state["pulse_id"] = GLib.timeout_add(90, pulse_tick)
+        return state
+
+    def _update_progress_dialog(self, st: Dict, title: Optional[str] = None, subtitle: Optional[str] = None, fraction: Optional[float] = None, text: Optional[str] = None) -> bool:
+        win = st.get("win")
+        if not win or not win.get_visible():
+            return False
+        if title is not None:
+            st["title"].set_markup(f"<b>{GLib.markup_escape_text(title)}</b>")
+        if subtitle is not None:
+            st["sub"].set_text(subtitle)
+        pbar: Gtk.ProgressBar = st["pbar"]
+        if fraction is not None and fraction >= 0.0:
+            st["pulsing"] = False
+            pbar.set_fraction(max(0.0, min(1.0, fraction)))
+            pbar.set_text(text or f"{int(fraction * 100)}%")
+        else:
+            st["pulsing"] = True
+            if text is not None:
+                pbar.set_text(text)
+            if not st.get("pulse_id"):
+                def pulse_tick() -> bool:
+                    if not st["pulsing"] or not win.get_visible():
+                        st["pulse_id"] = 0
+                        return False
+                    pbar.pulse()
+                    return True
+                st["pulse_id"] = GLib.timeout_add(90, pulse_tick)
+        return False
+
+    def _close_progress_dialog(self, st: Optional[Dict]) -> None:
+        if not st:
+            return
+        st["pulsing"] = False
+        pid = st.get("pulse_id", 0)
+        if pid:
+            try:
+                GLib.source_remove(pid)
+            except Exception:
+                pass
+            st["pulse_id"] = 0
+        try:
+            st["spinner"].stop()
+            st["win"].destroy()
+        except Exception:
+            pass
+
     def _check_updates_interactive(self, parent: Gtk.Window) -> None:
-        self.show_floating_hint("Đang kiểm tra cập nhật Fone…")
+        loading = self._create_update_progress_dialog(
+            parent,
+            "Đang kiểm tra cập nhật Fone…",
+            "Đang kết nối tới máy chủ phát hành, vui lòng chờ giây lát.",
+        )
 
         def worker() -> None:
             try:
                 info = fetch_latest_release()
-                GLib.idle_add(self._on_update_checked, parent, info, None)
+                GLib.idle_add(self._on_update_checked, parent, loading, info, None)
             except Exception as exc:
-                GLib.idle_add(self._on_update_checked, parent, None, str(exc))
+                GLib.idle_add(self._on_update_checked, parent, loading, None, str(exc))
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _on_update_checked(self, parent: Gtk.Window, info: Optional[Dict], err: Optional[str]) -> bool:
+    def _on_update_checked(self, parent: Gtk.Window, loading: Dict, info: Optional[Dict], err: Optional[str]) -> bool:
+        self._close_progress_dialog(loading)
         if err or not info:
             md = Gtk.MessageDialog(
                 transient_for=parent,
@@ -1454,19 +1557,89 @@ class FoneWindow(Gtk.ApplicationWindow):
         if resp == Gtk.ResponseType.YES:
             asset = info.get("asset")
             if asset:
-                self.show_floating_hint(f"Đang tải {asset['name']}…", auto_hide_ms=0)
+                prog = self._create_update_progress_dialog(
+                    parent,
+                    f"Đang tải Fone v{info['latest_version']}…",
+                    f"Tệp: {asset['name']}",
+                )
+
+                def on_dl_progress(received: int, total: int) -> None:
+                    if total > 0:
+                        frac = min(1.0, received / total)
+                        kb_r = received / 1024.0
+                        kb_t = total / 1024.0
+                        GLib.idle_add(
+                            self._update_progress_dialog,
+                            prog,
+                            f"Đang tải Fone v{info['latest_version']}…",
+                            f"{asset['name']} ({kb_r:.0f} / {kb_t:.0f} KB)",
+                            frac,
+                            f"{int(frac * 100)}%",
+                        )
+                    else:
+                        GLib.idle_add(
+                            self._update_progress_dialog,
+                            prog,
+                            f"Đang tải Fone v{info['latest_version']}…",
+                            f"Đã tải {received / 1024.0:.0f} KB…",
+                            None,
+                            "Đang tải…",
+                        )
 
                 def dl_worker() -> None:
                     try:
-                        p = download_deb(asset)
-                        _ok, msg = install_deb(p)
-                        GLib.idle_add(self.show_floating_hint, msg, 4000)
+                        p = download_deb(asset, on_progress=on_dl_progress)
+                        GLib.idle_add(
+                            self._update_progress_dialog,
+                            prog,
+                            f"Đang cài đặt Fone v{info['latest_version']}…",
+                            "Đang cài đặt gói cập nhật & các thành phần hỗ trợ.\nVui lòng nhập mật khẩu quản trị nếu hệ thống yêu cầu.",
+                            None,
+                            "Đang cài đặt…",
+                        )
+                        ok, msg = install_deb(p)
+                        GLib.idle_add(self._on_update_installed, parent, prog, ok, msg, info["latest_version"])
                     except Exception as exc:
-                        GLib.idle_add(self.show_floating_hint, f"Lỗi cập nhật: {exc}", 4000)
+                        GLib.idle_add(self._on_update_installed, parent, prog, False, f"Lỗi cập nhật: {exc}", info["latest_version"])
 
                 threading.Thread(target=dl_worker, daemon=True).start()
             else:
                 self.open_tab(info.get("release_url") or DOWNLOAD_PAGE, switch=True)
+        return False
+
+    def _on_update_installed(self, parent: Gtk.Window, prog: Dict, ok: bool, msg: str, latest: str) -> bool:
+        self._close_progress_dialog(prog)
+        if ok:
+            md = Gtk.MessageDialog(
+                transient_for=parent,
+                flags=Gtk.DialogFlags.MODAL,
+                message_type=Gtk.MessageType.INFO,
+                buttons=Gtk.ButtonsType.NONE,
+                text=f"Đã cập nhật Fone v{latest} thành công!",
+            )
+            md.format_secondary_text("Khởi động lại Fone ngay để áp dụng phiên bản mới.")
+            md.add_button("Để sau", Gtk.ResponseType.CANCEL)
+            md.add_button("Khởi động lại ngay", Gtk.ResponseType.ACCEPT)
+            resp = md.run()
+            md.destroy()
+            if resp == Gtk.ResponseType.ACCEPT:
+                try:
+                    launcher = "/usr/bin/fone" if Path("/usr/bin/fone").is_file() else str(ROOT_DIR / "fone")
+                    subprocess.Popen([launcher], start_new_session=True)
+                except Exception:
+                    pass
+                self.app_ref.quit()
+        else:
+            md = Gtk.MessageDialog(
+                transient_for=parent,
+                flags=Gtk.DialogFlags.MODAL,
+                message_type=Gtk.MessageType.WARNING,
+                buttons=Gtk.ButtonsType.OK,
+                text="Cập nhật Fone",
+            )
+            md.format_secondary_text(msg)
+            md.run()
+            md.destroy()
         return False
 
     def _on_window_close(self, _win: Gtk.Widget, _event: Gdk.Event) -> bool:

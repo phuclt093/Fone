@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 import urllib.request
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from . import __version__
 
@@ -119,7 +119,11 @@ def fetch_latest_release(
     }
 
 
-def download_deb(asset: Dict, timeout: float = 120.0) -> Path:
+def download_deb(
+    asset: Dict,
+    timeout: float = 120.0,
+    on_progress: Optional[Callable[[int, int], None]] = None,
+) -> Path:
     name = re.sub(r"[^a-zA-Z0-9._-]", "_", os.path.basename(asset["name"]))
     dest_dir = Path(tempfile.gettempdir()) / "fone-updates"
     dest_dir.mkdir(parents=True, exist_ok=True)
@@ -127,8 +131,19 @@ def download_deb(asset: Dict, timeout: float = 120.0) -> Path:
     part = dest.with_suffix(dest.suffix + ".part")
     req = urllib.request.Request(asset["download_url"], headers={"User-Agent": "Fone-Updater"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
+        total = int(resp.headers.get("Content-Length") or asset.get("size") or 0)
+        received = 0
+        if on_progress:
+            on_progress(0, total)
         with open(part, "wb") as f:
-            shutil.copyfileobj(resp, f, length=65536)
+            while True:
+                chunk = resp.read(65536)
+                if not chunk:
+                    break
+                f.write(chunk)
+                received += len(chunk)
+                if on_progress:
+                    on_progress(received, total)
     part.replace(dest)
     return dest
 
