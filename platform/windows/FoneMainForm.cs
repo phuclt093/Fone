@@ -38,7 +38,7 @@ namespace FoneBrowser
                     Assembly.GetExecutingAssembly().GetName().Version.Major,
                     Assembly.GetExecutingAssembly().GetName().Version.Minor,
                     Assembly.GetExecutingAssembly().GetName().Version.Build)
-                : "0.2.1";
+                : "0.2.2";
 
         private readonly FoneAppContext _app;
         private readonly FoneConfig _config;
@@ -2566,6 +2566,30 @@ namespace FoneBrowser
                 else if (mtype == "no_captions")
                 {
                     SetTabDubStatus(tab, "Video này không có phụ đề (hãy bật phụ đề CC trên video nếu có).");
+                }
+                else if (mtype == "live_caption")
+                {
+                    string rawText = msg.ContainsKey("text") ? Convert.ToString(msg["text"]) : "";
+                    if (string.IsNullOrWhiteSpace(rawText)) return;
+                    string voice = _config.dub_voice;
+                    double rate = _config.dub_rate;
+                    string customUrl = _config.dub_custom_tts_url;
+                    await _dubTtsSem.WaitAsync();
+                    try
+                    {
+                        if (!tab.DubEnabled || (!string.IsNullOrEmpty(videoKey) && videoKey != tab.DubVideoKey)) return;
+                        string viText = await DubbingService.TranslateToVietnameseAsync(rawText);
+                        if (string.IsNullOrWhiteSpace(viText)) return;
+                        byte[] mp3 = await DubbingService.SynthesizeVietnameseTtsAsync(viText, voice, rate, customUrl);
+                        if (mp3 == null || mp3.Length == 0 || !tab.DubEnabled || (!string.IsNullOrEmpty(videoKey) && videoKey != tab.DubVideoKey)) return;
+                        string payload = ser.Serialize(new { text = viText, dataUrl = "data:audio/mpeg;base64," + Convert.ToBase64String(mp3) });
+                        if (tab.View?.CoreWebView2 != null)
+                            await tab.View.CoreWebView2.ExecuteScriptAsync($"if(window.__podDub){{window.__podDub.onLiveAudio({payload});}}");
+                    }
+                    finally
+                    {
+                        _dubTtsSem.Release();
+                    }
                 }
                 else if (mtype == "tts_req")
                 {

@@ -58,6 +58,11 @@ def build_dubbing_controller_js(initial_cfg: dict) -> str:
     livePlaying: false,
     tickTimer: null,
     scanTimer: null,
+    domObs: null,
+    domPollTimer: null,
+    domCommitTimer: null,
+    domLastRaw: '',
+    domLastSpoken: '',
     overlayEl: null,
     overlayTextEl: null,
     overlayBadgeEl: null,
@@ -267,7 +272,122 @@ def build_dubbing_controller_js(initial_cfg: dict) -> str:
     return {{ track: anyManual || tracks[0], alreadyVi: false }};
   }}
 
+  function stopDomCaptionObserver() {{
+    if (state.domObs) {{
+      try {{ state.domObs.disconnect(); }} catch (_e) {{}}
+      state.domObs = null;
+    }}
+    if (state.domPollTimer) {{ clearInterval(state.domPollTimer); state.domPollTimer = null; }}
+    if (state.domCommitTimer) {{ clearTimeout(state.domCommitTimer); state.domCommitTimer = null; }}
+    state.domLastRaw = '';
+    state.domLastSpoken = '';
+  }}
+
+  function findAuthedTimedTextUrl(ytId) {{
+    try {{
+      const entries = performance.getEntriesByType('resource') || [];
+      for (let i = entries.length - 1; i >= 0; i--) {{
+        const name = entries[i] && entries[i].name;
+        if (name && name.includes('/api/timedtext') && name.includes('v=' + ytId)) {{
+          return name;
+        }}
+      }}
+    }} catch (_e) {{}}
+    return '';
+  }}
+
+  function extractDeltaPhrase(prev, curr) {{
+    const a = (prev || '').trim();
+    const b = (curr || '').trim();
+    if (!b || b === a) return '';
+    if (a && b.startsWith(a)) {{
+      const rest = b.slice(a.length).trim();
+      return rest.length >= 2 ? rest : '';
+    }}
+    // Xử lý phụ đề cuộn 2 dòng của YouTube: tìm đoạn nối gối đầu (overlap) giữa cuối câu cũ và đầu câu mới
+    if (a) {{
+      const aWords = a.split(/\\s+/);
+      const bWords = b.split(/\\s+/);
+      const maxOv = Math.min(aWords.length, bWords.length);
+      for (let k = maxOv; k >= 2; k--) {{
+        const tail = aWords.slice(aWords.length - k).join(' ').toLowerCase();
+        const head = bWords.slice(0, k).join(' ').toLowerCase();
+        if (tail === head) {{
+          const rest = bWords.slice(k).join(' ').trim();
+          return rest.length >= 2 ? rest : '';
+        }}
+      }}
+    }}
+    return b;
+  }}
+
+  function startYouTubeDomCaptions(ytId, vKey) {{
+    stopDomCaptionObserver();
+    state.mode = 'live';
+    postNative({{ type: 'status', mode: 'dom_sub', detail: 'Đang lồng tiếng trực tiếp từ phụ đề YouTube (0 token)' }});
+
+    // Thử bắt URL timedtext có sẵn pot= sau khi YouTube vừa bật CC (~900ms) để nâng cấp lên chế độ nạp trước 0 độ trễ
+    setTimeout(async () => {{
+      if (!state.enabled || state.videoKey !== vKey || state.mode === 'subtitle') return;
+      const authed = findAuthedTimedTextUrl(ytId);
+      if (!authed) return;
+      try {{
+        const u = new URL(authed);
+        u.searchParams.set('fmt', 'json3');
+        const resp = await fetch(u.toString(), {{ credentials: 'include' }});
+        const txt = await resp.text();
+        if (txt && txt.includes('"events"') && state.enabled && state.videoKey === vKey) {{
+          stopDomCaptionObserver();
+          postNative({{
+            type: 'captions',
+            format: 'json3',
+            lang: u.searchParams.get('tlang') || u.searchParams.get('lang') || 'auto',
+            raw: txt,
+            videoKey: vKey,
+          }});
+        }}
+      }} catch (_e) {{}}
+    }}, 950);
+
+    function readDomCaption() {{
+      const segs = document.querySelectorAll('.ytp-caption-segment');
+      if (!segs || !segs.length) return '';
+      return Array.from(segs).map(s => (s.textContent || '').trim()).filter(Boolean).join(' ').replace(/\\s+/g, ' ').trim();
+    }}
+
+    function flushDomCaption() {{
+      if (!state.enabled || state.videoKey !== vKey || state.mode === 'subtitle') return;
+      if (state.video && (state.video.paused || state.video.ended)) return;
+      const curr = readDomCaption();
+      if (!curr) return;
+      const delta = extractDeltaPhrase(state.domLastSpoken, curr);
+      if (!delta || delta.length < 2) return;
+      state.domLastSpoken = curr;
+      postNative({{ type: 'live_caption', text: delta, videoKey: vKey }});
+    }}
+
+    function onDomMutation() {{
+      if (!state.enabled || state.videoKey !== vKey || state.mode === 'subtitle') return;
+      const curr = readDomCaption();
+      if (!curr || curr === state.domLastRaw) return;
+      state.domLastRaw = curr;
+      if (state.domCommitTimer) clearTimeout(state.domCommitTimer);
+      // Nếu kết thúc dấu câu thì đọc ngay; nếu đang chạy từng chữ thì chờ 380ms gom trọn cụm
+      const delay = /[.!?…。！？]$/.test(curr) ? 120 : 380;
+      state.domCommitTimer = setTimeout(flushDomCaption, delay);
+    }}
+
+    const root = document.querySelector('.html5-video-player') || document.body;
+    if (root && typeof MutationObserver !== 'undefined') {{
+      state.domObs = new MutationObserver(onDomMutation);
+      state.domObs.observe(root, {{ childList: true, subtree: true, characterData: true }});
+    }}
+    state.domPollTimer = setInterval(onDomMutation, 300);
+    onDomMutation();
+  }}
+
   async function loadCaptionsForVideo(v) {{
+    stopDomCaptionObserver();
     state.cues = [];
     state.audioCache.clear();
     state.pendingReq.clear();
@@ -277,6 +397,29 @@ def build_dubbing_controller_js(initial_cfg: dict) -> str:
     const ytId = getYouTubeVideoId();
     if (ytId) {{
       postNative({{ type: 'status', mode: 'loading', detail: 'Đang lấy phụ đề YouTube…' }});
+
+      // Ưu tiên 1: Nếu trình phát YouTube đã gọi /api/timedtext kèm pot= hợp lệ -> dùng ngay (0 độ trễ, không 429)
+      const authedUrl = findAuthedTimedTextUrl(ytId);
+      if (authedUrl) {{
+        try {{
+          const u = new URL(authedUrl);
+          u.searchParams.set('fmt', 'json3');
+          const resp = await fetch(u.toString(), {{ credentials: 'include' }});
+          const txt = await resp.text();
+          if (txt && txt.includes('"events"')) {{
+            postNative({{
+              type: 'captions',
+              format: 'json3',
+              lang: u.searchParams.get('tlang') || u.searchParams.get('lang') || 'auto',
+              raw: txt,
+              videoKey: state.videoKey,
+            }});
+            return;
+          }}
+        }} catch (_e) {{}}
+      }}
+
+      // Ưu tiên 2: Thử trích captionTracks từ ytInitialPlayerResponse
       const tracks = await extractYouTubeCaptionTracks(ytId);
       const picked = pickBestYouTubeTrack(tracks);
       if (picked && picked.track && picked.track.baseUrl) {{
@@ -305,6 +448,19 @@ def build_dubbing_controller_js(initial_cfg: dict) -> str:
           }} catch (_e) {{}}
         }}
       }}
+
+      // Ưu tiên 3 (Bất bại trước YouTube POT/429): Tự bật nút CC trên YouTube và đọc trực tiếp phụ đề DOM!
+      const ccBtn = document.querySelector('.ytp-subtitles-button');
+      const hasCcBtn = !!(ccBtn && ccBtn.style.display !== 'none' && ccBtn.getAttribute('aria-disabled') !== 'true');
+      const hasTracks = !!(tracks && tracks.length);
+      if (hasCcBtn || hasTracks) {{
+        if (ccBtn && ccBtn.getAttribute('aria-pressed') === 'false') {{
+          try {{ ccBtn.click(); }} catch (_e) {{}}
+        }}
+        startYouTubeDomCaptions(ytId, state.videoKey);
+        return;
+      }}
+
       postNative({{ type: 'no_captions', url: location.href, isYouTube: true, videoKey: state.videoKey }});
       return;
     }}
@@ -557,7 +713,7 @@ def build_dubbing_controller_js(initial_cfg: dict) -> str:
     try {{ audio.playbackRate = Math.max(0.85, Math.min(1.45, state.rate)); }} catch (_e) {{}}
     audio.onplay = () => {{
       setDuck(true);
-      showSubtitle(item.text, 'Pod AI Nghe trực tiếp (Offline · 0 token)');
+      showSubtitle(item.text, item.badge || 'Pod Lồng tiếng VI');
     }};
     audio.onended = () => {{
       state.livePlaying = false;
@@ -614,6 +770,7 @@ def build_dubbing_controller_js(initial_cfg: dict) -> str:
       }} else if (!state.enabled) {{
         if (state.tickTimer) {{ clearInterval(state.tickTimer); state.tickTimer = null; }}
         if (state.scanTimer) {{ clearInterval(state.scanTimer); state.scanTimer = null; }}
+        stopDomCaptionObserver();
         stopCurrentAudio();
         hideSubtitle();
         state.mode = 'idle';
@@ -663,7 +820,7 @@ def build_dubbing_controller_js(initial_cfg: dict) -> str:
       if (!state.enabled || !payload || !payload.dataUrl) return;
       state.mode = 'live';
       if (state.liveQueue.length >= 4) state.liveQueue.shift();
-      state.liveQueue.push({{ text: payload.text || '', dataUrl: payload.dataUrl }});
+      state.liveQueue.push({{ text: payload.text || '', dataUrl: payload.dataUrl, badge: payload.badge || 'Pod Lồng tiếng VI' }});
       pumpLiveQueue();
     }},
 

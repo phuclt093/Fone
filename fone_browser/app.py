@@ -566,7 +566,7 @@ class BrowserTab:
                 return
             b64 = base64.b64encode(mp3_bytes).decode("ascii")
             payload = json.dumps(
-                {"text": vi_text, "dataUrl": f"data:audio/mpeg;base64,{b64}"},
+                {"text": vi_text, "dataUrl": f"data:audio/mpeg;base64,{b64}", "badge": "Pod AI Nghe trực tiếp (Offline · 0 token)"},
                 ensure_ascii=False,
             )
             GLib.idle_add(
@@ -677,6 +677,40 @@ class BrowserTab:
             threading.Thread(target=_fetch_vtt, name="pod-dub-vtt", daemon=True).start()
         elif mtype == "no_captions":
             self._handle_no_captions(video_key)
+        elif mtype == "live_caption":
+            raw_text = str(msg.get("text", "")).strip()
+            if not raw_text:
+                return
+
+            def _synth_live() -> None:
+                with self._dub_tts_sem:
+                    if not self.dub_enabled or (video_key and video_key != self._dub_video_key):
+                        return
+                    vi_text = translate_to_vietnamese(raw_text)
+                    if not vi_text:
+                        return
+                    try:
+                        mp3_bytes, _prov = synthesize_vietnamese_tts(
+                            vi_text,
+                            voice=str(self.window.config.get("dub_voice", DEFAULT_DUB_VOICE)),
+                            rate=float(self.window.config.get("dub_rate", 1.05)),
+                            custom_tts_url=str(self.window.config.get("dub_custom_tts_url", "")),
+                        )
+                    except Exception:
+                        mp3_bytes = b""
+                    if not mp3_bytes or not self.dub_enabled or (video_key and video_key != self._dub_video_key):
+                        return
+                    b64 = base64.b64encode(mp3_bytes).decode("ascii")
+                    payload = json.dumps(
+                        {"text": vi_text, "dataUrl": f"data:audio/mpeg;base64,{b64}", "badge": "Pod Lồng tiếng VI"},
+                        ensure_ascii=False,
+                    )
+                    GLib.idle_add(
+                        self._run_dub_js,
+                        f"if(window.__podDub){{window.__podDub.onLiveAudio({payload});}}",
+                    )
+
+            threading.Thread(target=_synth_live, name="pod-dub-livecap", daemon=True).start()
         elif mtype == "tts_req":
             cue_id = msg.get("id")
             text = str(msg.get("text", ""))

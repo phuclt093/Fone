@@ -669,7 +669,8 @@ namespace FoneBrowser
     showSubtitles: INITIAL_CFG.showSubtitles !== false,
     mode: 'idle', video: null, videoKey: '', origVolume: null, isDucked: false,
     duckRestoreTimer: null, cues: [], audioCache: new Map(), pendingReq: new Set(),
-    lastPlayedId: -1, activeAudio: null, tickTimer: null, scanTimer: null,
+    lastPlayedId: -1, activeAudio: null, liveQueue: [], livePlaying: false, tickTimer: null, scanTimer: null,
+    domObs: null, domPollTimer: null, domCommitTimer: null, domLastRaw: '', domLastSpoken: '',
     overlayEl: null, overlayTextEl: null, overlayBadgeEl: null, lastUrl: location.href
   };
   function ensureOverlay(){
@@ -717,7 +718,97 @@ namespace FoneBrowser
   }
   function stopAudio(){
     if (state.activeAudio) { try{ state.activeAudio.onended = null; state.activeAudio.pause(); state.activeAudio.src = ''; }catch(_e){} state.activeAudio = null; }
+    state.liveQueue = []; state.livePlaying = false;
     restoreVolNow();
+  }
+  function stopDomObs(){
+    if (state.domObs) { try{ state.domObs.disconnect(); }catch(_e){} state.domObs = null; }
+    if (state.domPollTimer) { clearInterval(state.domPollTimer); state.domPollTimer = null; }
+    if (state.domCommitTimer) { clearTimeout(state.domCommitTimer); state.domCommitTimer = null; }
+    state.domLastRaw = ''; state.domLastSpoken = '';
+  }
+  function findAuthedYtUrl(ytId){
+    try{
+      const entries = performance.getEntriesByType('resource') || [];
+      for (let i = entries.length - 1; i >= 0; i--) {
+        const n = entries[i] && entries[i].name;
+        if (n && n.includes('/api/timedtext') && n.includes('v=' + ytId)) return n;
+      }
+    }catch(_e){}
+    return '';
+  }
+  function deltaPhrase(prev, curr){
+    const a = (prev||'').trim(), b = (curr||'').trim();
+    if (!b || b === a) return '';
+    if (a && b.startsWith(a)) { const r = b.slice(a.length).trim(); return r.length >= 2 ? r : ''; }
+    if (a) {
+      const aw = a.split(/\s+/), bw = b.split(/\s+/);
+      for (let k = Math.min(aw.length, bw.length); k >= 2; k--) {
+        if (aw.slice(aw.length - k).join(' ').toLowerCase() === bw.slice(0, k).join(' ').toLowerCase()) {
+          const r = bw.slice(k).join(' ').trim(); return r.length >= 2 ? r : '';
+        }
+      }
+    }
+    return b;
+  }
+  function startYtDom(ytId, vKey){
+    stopDomObs(); state.mode = 'live';
+    postNative({ type: 'status', detail: 'Đang lồng tiếng trực tiếp từ phụ đề YouTube (0 token)' });
+    setTimeout(async () => {
+      if (!state.enabled || state.videoKey !== vKey || state.mode === 'subtitle') return;
+      const au = findAuthedYtUrl(ytId); if (!au) return;
+      try{
+        const u = new URL(au); u.searchParams.set('fmt', 'json3');
+        const txt = await (await fetch(u.toString(), { credentials: 'include' })).text();
+        if (txt && txt.includes('""events""') && state.enabled && state.videoKey === vKey) {
+          stopDomObs();
+          postNative({ type: 'captions', format: 'json3', lang: u.searchParams.get('tlang') || u.searchParams.get('lang') || 'auto', raw: txt, videoKey: vKey });
+        }
+      }catch(_e){}
+    }, 950);
+    function readDom(){
+      const segs = document.querySelectorAll('.ytp-caption-segment');
+      return segs && segs.length ? Array.from(segs).map(s => (s.textContent||'').trim()).filter(Boolean).join(' ').replace(/\s+/g,' ').trim() : '';
+    }
+    function flush(){
+      if (!state.enabled || state.videoKey !== vKey || state.mode === 'subtitle') return;
+      if (state.video && (state.video.paused || state.video.ended)) return;
+      const curr = readDom(); if (!curr) return;
+      const d = deltaPhrase(state.domLastSpoken, curr);
+      if (!d || d.length < 2) return;
+      state.domLastSpoken = curr;
+      postNative({ type: 'live_caption', text: d, videoKey: vKey });
+    }
+    function onMut(){
+      if (!state.enabled || state.videoKey !== vKey || state.mode === 'subtitle') return;
+      const curr = readDom(); if (!curr || curr === state.domLastRaw) return;
+      state.domLastRaw = curr;
+      if (state.domCommitTimer) clearTimeout(state.domCommitTimer);
+      state.domCommitTimer = setTimeout(flush, /[.!?…。！？]$/.test(curr) ? 120 : 380);
+    }
+    const root = document.querySelector('.html5-video-player') || document.body;
+    if (root && typeof MutationObserver !== 'undefined') {
+      state.domObs = new MutationObserver(onMut);
+      state.domObs.observe(root, { childList: true, subtree: true, characterData: true });
+    }
+    state.domPollTimer = setInterval(onMut, 300);
+    onMut();
+  }
+  function pumpLive(){
+    if (!state.enabled || state.livePlaying || !state.liveQueue.length) return;
+    const item = state.liveQueue.shift();
+    if (!item || !item.dataUrl) { pumpLive(); return; }
+    state.livePlaying = true;
+    const a = new Audio(item.dataUrl); state.activeAudio = a;
+    try{ a.playbackRate = Math.max(0.85, Math.min(1.45, state.rate)); }catch(_e){}
+    a.onplay = () => { setDuck(true); showSubtitle(item.text); };
+    a.onended = () => {
+      state.livePlaying = false; if (state.activeAudio === a) state.activeAudio = null;
+      if (state.liveQueue.length) pumpLive();
+      else { setDuck(false); setTimeout(() => { if (!state.activeAudio && !state.liveQueue.length) hideSubtitle(); }, 1200); }
+    };
+    a.onerror = () => { state.livePlaying = false; if (state.activeAudio === a) state.activeAudio = null; setDuck(false); pumpLive(); };
+    a.play().catch(() => { state.livePlaying = false; setDuck(false); });
   }
   function findVideo(){
     const vids = Array.from(document.querySelectorAll('video'));
@@ -765,10 +856,22 @@ namespace FoneBrowser
     return Array.isArray(tracks) ? tracks : [];
   }
   async function loadCaptions(v){
+    stopDomObs();
     state.cues = []; state.audioCache.clear(); state.pendingReq.clear(); state.lastPlayedId = -1; stopAudio();
     const ytId = getYtId();
     if (ytId) {
       postNative({ type: 'status', detail: 'Đang lấy phụ đề YouTube…' });
+      const au = findAuthedYtUrl(ytId);
+      if (au) {
+        try{
+          const u = new URL(au); u.searchParams.set('fmt', 'json3');
+          const txt = await (await fetch(u.toString(), { credentials: 'include' })).text();
+          if (txt && txt.includes('""events""')) {
+            postNative({ type: 'captions', format: 'json3', lang: u.searchParams.get('tlang') || u.searchParams.get('lang') || 'auto', raw: txt, videoKey: state.videoKey });
+            return;
+          }
+        }catch(_e){}
+      }
       const tracks = await getYtTracks(ytId);
       const tVi = tracks.find(t => (t.languageCode||'').toLowerCase().startsWith('vi') && t.kind !== 'asr') || tracks.find(t => (t.languageCode||'').toLowerCase().startsWith('vi'));
       const tEn = tracks.find(t => (t.languageCode||'').toLowerCase().startsWith('en') && t.kind !== 'asr');
@@ -786,6 +889,13 @@ namespace FoneBrowser
             }
           }catch(_e){}
         }
+      }
+      const ccBtn = document.querySelector('.ytp-subtitles-button');
+      const hasCc = !!(ccBtn && ccBtn.style.display !== 'none' && ccBtn.getAttribute('aria-disabled') !== 'true');
+      if (hasCc || (tracks && tracks.length)) {
+        if (ccBtn && ccBtn.getAttribute('aria-pressed') === 'false') { try{ ccBtn.click(); }catch(_e){} }
+        startYtDom(ytId, state.videoKey);
+        return;
       }
       postNative({ type: 'no_captions', videoKey: state.videoKey });
       return;
@@ -896,7 +1006,7 @@ namespace FoneBrowser
       } else if (!state.enabled) {
         if (state.tickTimer) { clearInterval(state.tickTimer); state.tickTimer = null; }
         if (state.scanTimer) { clearInterval(state.scanTimer); state.scanTimer = null; }
-        stopAudio(); hideSubtitle(); state.mode = 'idle';
+        stopDomObs(); stopAudio(); hideSubtitle(); state.mode = 'idle';
       } else if (state.enabled && state.isDucked && state.video && state.origVolume !== null) {
         try{ state.video.volume = Math.min(state.origVolume, state.bgVolume); }catch(_e){}
       }
@@ -917,6 +1027,13 @@ namespace FoneBrowser
       state.pendingReq.delete(p.id);
       if (p.text) { const c = state.cues.find(x => x.id === p.id); if (c) { c.text = p.text; c.translated = true; } }
       if (p.dataUrl) { state.audioCache.set(p.id, p.dataUrl); if (state.audioCache.size > 40) state.audioCache.delete(state.audioCache.keys().next().value); }
+    },
+    onLiveAudio(p){
+      if (!state.enabled || !p || !p.dataUrl) return;
+      state.mode = 'live';
+      if (state.liveQueue.length >= 4) state.liveQueue.shift();
+      state.liveQueue.push({ text: p.text || '', dataUrl: p.dataUrl });
+      pumpLive();
     }
   };
   if (state.enabled) {

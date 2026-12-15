@@ -67,44 +67,87 @@ def asr_venv_dir() -> Path:
     return data_dir() / "asr-venv"
 
 
+def asr_packages_dir() -> Path:
+    d = data_dir() / "asr-packages"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
 def asr_model_dir() -> Path:
     d = data_dir() / "whisper-models"
     d.mkdir(parents=True, exist_ok=True)
     return d
 
 
-def _find_faster_whisper_python() -> Optional[str]:
+def _env_with_pythonpath(extra_path: str) -> Dict[str, str]:
+    env = os.environ.copy()
+    if extra_path:
+        prev = env.get("PYTHONPATH", "")
+        env["PYTHONPATH"] = f"{extra_path}:{prev}" if prev else extra_path
+    return env
+
+
+def _find_faster_whisper_runtime() -> Tuple[Optional[str], str]:
+    """Trả về `(python_exe, extra_pythonpath)` nếu faster-whisper đã sẵn sàng."""
+    pkg_dir = asr_packages_dir()
     venv_py = asr_venv_dir() / "bin" / "python3"
-    candidates = [str(venv_py)] if venv_py.is_file() else []
-    candidates.append(sys.executable)
-    for py in candidates:
+    candidates: List[Tuple[str, str]] = []
+    if pkg_dir.is_dir() and any(pkg_dir.iterdir()):
+        candidates.append((sys.executable, str(pkg_dir)))
+    if venv_py.is_file():
+        candidates.append((str(venv_py), ""))
+    candidates.append((sys.executable, ""))
+
+    for py, extra in candidates:
         try:
             r = subprocess.run(
                 [py, "-c", "import faster_whisper"],
+                env=_env_with_pythonpath(extra),
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
-                timeout=4,
+                timeout=5,
             )
             if r.returncode == 0:
-                return py
+                return py, extra
         except Exception:
             continue
-    return None
+    return None, ""
 
 
 def check_asr_status() -> Dict[str, Any]:
     """Kiểm tra trạng thái công cụ nghe AI offline trên máy hiện tại."""
     parec = shutil.which("parec")
     pactl = shutil.which("pactl")
-    fw_py = _find_faster_whisper_python()
+    fw_py, fw_pp = _find_faster_whisper_runtime()
     return {
         "has_audio_capture": bool(parec),
         "has_pactl": bool(pactl),
         "has_whisper": bool(fw_py),
         "whisper_python": fw_py or "",
+        "whisper_pythonpath": fw_pp,
         "ready": bool(parec and fw_py),
-        "venv_path": str(asr_venv_dir()),
+        "venv_path": str(asr_packages_dir()),
     }
+
+
+def _find_pip_cmd() -> Optional[List[str]]:
+    """Tìm lệnh pip khả dụng trên hệ thống (không cần python3-venv/ensurepip)."""
+    try:
+        r = subprocess.run(
+            [sys.executable, "-m", "pip", "--version"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=4,
+        )
+        if r.returncode == 0:
+            return [sys.executable, "-m", "pip"]
+    except Exception:
+        pass
+    for exe in ("pip3", "pip"):
+        found = shutil.which(exe)
+        if found:
+            return [found]
+    return None
 
 
 def install_offline_asr_async(
@@ -112,7 +155,11 @@ def install_offline_asr_async(
     on_done: Optional[Callable[[bool, str], None]] = None,
     model_name: str = "base",
 ) -> threading.Thread:
-    """Cài 1 chạm bộ nghe AI Offline `faster-whisper` (miễn phí, 0 token) vào venv riêng của Pod."""
+    """Cài 1 chạm bộ nghe AI Offline `faster-whisper` (miễn phí, 0 token) vào thư mục riêng của Pod.
+
+    Ưu tiên `pip install --target ~/.local/share/fone/asr-packages` để hoạt động trên mọi máy
+    Ubuntu / Linux Mint kể cả khi chưa cài gói `python3-venv` (`ensurepip`).
+    """
 
     def _emit(msg: str) -> None:
         if on_progress:
@@ -129,11 +176,38 @@ def install_offline_asr_async(
                 pass
 
     def _worker() -> None:
+        pkg_dir = asr_packages_dir()
         venv = asr_venv_dir()
-        py_bin = venv / "bin" / "python3"
-        pip_bin = venv / "bin" / "pip"
         try:
-            if not py_bin.is_file():
+            # Dọn thư mục asr-venv lỗi cũ (tạo dở do thiếu ensurepip) nếu có
+            if venv.is_dir() and not (venv / "bin" / "pip").is_file():
+                shutil.rmtree(venv, ignore_errors=True)
+
+            pip_cmd = _find_pip_cmd()
+            run_py = sys.executable
+            run_pp = str(pkg_dir)
+
+            if pip_cmd is not None:
+                _emit("Đang tải bộ nhận diện giọng nói Offline (faster-whisper · 0 token)…")
+                r = subprocess.run(
+                    pip_cmd + [
+                        "install",
+                        "--upgrade",
+                        "--quiet",
+                        "--disable-pip-version-check",
+                        "--target",
+                        str(pkg_dir),
+                        "faster-whisper",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=360,
+                )
+                if r.returncode != 0:
+                    _finish(False, f"Lỗi cài faster-whisper: {(r.stderr or r.stdout).strip()[:240]}")
+                    return
+            else:
+                # Máy chưa có sẵn pip3 -> thử venv (nếu có ensurepip)
                 _emit("Đang tạo môi trường AI Offline riêng cho Pod…")
                 r = subprocess.run(
                     [sys.executable, "-m", "venv", str(venv)],
@@ -141,25 +215,28 @@ def install_offline_asr_async(
                     text=True,
                     timeout=90,
                 )
-                if r.returncode != 0:
-                    _finish(False, f"Không tạo được venv: {(r.stderr or r.stdout).strip()[:200]}")
+                pip_bin = venv / "bin" / "pip"
+                if r.returncode != 0 or not pip_bin.is_file():
+                    shutil.rmtree(venv, ignore_errors=True)
+                    _finish(False, "Máy thiếu `python3-pip` và `python3-venv`. Hãy chạy: sudo apt install python3-pip rồi thử lại.")
                     return
-
-            _emit("Đang tải bộ nhận diện giọng nói Offline (faster-whisper, miễn phí 0 token)…")
-            r = subprocess.run(
-                [str(pip_bin), "install", "--quiet", "--disable-pip-version-check", "faster-whisper"],
-                capture_output=True,
-                text=True,
-                timeout=300,
-            )
-            if r.returncode != 0:
-                _finish(False, f"Lỗi cài faster-whisper: {(r.stderr or r.stdout).strip()[:220]}")
-                return
+                run_py = str(venv / "bin" / "python3")
+                run_pp = ""
+                _emit("Đang tải bộ nhận diện giọng nói Offline (faster-whisper · 0 token)…")
+                r = subprocess.run(
+                    [str(pip_bin), "install", "--quiet", "--disable-pip-version-check", "faster-whisper"],
+                    capture_output=True,
+                    text=True,
+                    timeout=360,
+                )
+                if r.returncode != 0:
+                    _finish(False, f"Lỗi cài faster-whisper: {(r.stderr or r.stdout).strip()[:240]}")
+                    return
 
             _emit(f"Đang tải mô hình Whisper '{model_name}' (~145 MB, dùng vĩnh viễn offline)…")
             r = subprocess.run(
                 [
-                    str(py_bin),
+                    run_py,
                     "-c",
                     (
                         "from faster_whisper import WhisperModel; "
@@ -167,12 +244,13 @@ def install_offline_asr_async(
                         f"download_root={str(asr_model_dir())!r}); print('OK')"
                     ),
                 ],
+                env=_env_with_pythonpath(run_pp),
                 capture_output=True,
                 text=True,
                 timeout=360,
             )
             if r.returncode != 0:
-                _finish(False, f"Lỗi tải mô hình Whisper: {(r.stderr or r.stdout).strip()[:220]}")
+                _finish(False, f"Lỗi tải mô hình Whisper: {(r.stderr or r.stdout).strip()[:240]}")
                 return
 
             _finish(True, "Đã cài xong bộ AI Nghe trực tiếp Offline (0 token)! Sẵn sàng lồng tiếng mọi video.")
@@ -343,9 +421,10 @@ class LiveAudioDubber:
         self._stop_evt.clear()
         self._started = True
         whisper_py = st["whisper_python"]
+        whisper_pp = st.get("whisper_pythonpath", "")
 
         t_cap = threading.Thread(target=self._capture_loop, name="pod-live-cap", daemon=True)
-        t_asr = threading.Thread(target=self._transcribe_loop, args=(whisper_py,), name="pod-live-asr", daemon=True)
+        t_asr = threading.Thread(target=self._transcribe_loop, args=(whisper_py, whisper_pp), name="pod-live-asr", daemon=True)
         self._threads = [t_cap, t_asr]
         t_cap.start()
         t_asr.start()
@@ -405,11 +484,12 @@ class LiveAudioDubber:
         except Exception as exc:
             self._emit_status(f"Lỗi thu âm tab: {exc}")
 
-    def _transcribe_loop(self, whisper_py: str) -> None:
+    def _transcribe_loop(self, whisper_py: str, whisper_pp: str = "") -> None:
         self._emit_status("Đang nạp mô hình AI Offline (0 token)…")
         try:
             self._whisper_proc = subprocess.Popen(
                 [whisper_py, "-u", "-c", _ASR_WORKER_CODE, self._model_name, str(asr_model_dir())],
+                env=_env_with_pythonpath(whisper_pp),
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
