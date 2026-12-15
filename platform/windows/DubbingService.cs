@@ -46,6 +46,8 @@ namespace FoneBrowser
         private static readonly ConcurrentDictionary<string, byte[]> TtsCache = new ConcurrentDictionary<string, byte[]>();
         private static readonly ConcurrentDictionary<string, string> TranslateCache = new ConcurrentDictionary<string, string>();
         private static double _clockSkewSeconds;
+        private static int _edgeConsecutiveFails;
+        private static DateTime _edgeCooldownUntilUtc = DateTime.MinValue;
 
         private static readonly uint[] Sha256Init = {
             0x6A09E667u, 0xBB67AE85u, 0x3C6EF372u, 0xA54FF53Au,
@@ -364,17 +366,23 @@ namespace FoneBrowser
                 catch { audio = null; }
             }
 
-            if (audio == null || audio.Length < 128)
+            if ((audio == null || audio.Length < 128) && DateTime.UtcNow >= _edgeCooldownUntilUtc)
             {
-                for (int attempt = 0; attempt < 2; attempt++)
+                try
                 {
-                    try
+                    audio = await SynthesizeEdgeNeuralAsync(clean, vid, r);
+                    if (audio != null && audio.Length >= 128)
                     {
-                        audio = await SynthesizeEdgeNeuralAsync(clean, vid, r);
-                        if (audio != null && audio.Length >= 128) break;
+                        _edgeConsecutiveFails = 0;
+                        _edgeCooldownUntilUtc = DateTime.MinValue;
                     }
-                    catch { audio = null; }
-                    if (attempt == 0) await Task.Delay(450);
+                }
+                catch { audio = null; }
+                if (audio == null || audio.Length < 128)
+                {
+                    _edgeConsecutiveFails++;
+                    if (_edgeConsecutiveFails >= 2)
+                        _edgeCooldownUntilUtc = DateTime.UtcNow.AddSeconds(75);
                 }
             }
 
@@ -574,7 +582,8 @@ namespace FoneBrowser
 
                 double gap = nxt.start - ce;
                 bool endsSent = Regex.IsMatch(ct, @"[.!?…。！？]$");
-                if (!endsSent && gap <= 1.15 && (ct.Length + 1 + nt.Length) <= 165 && (Math.Max(ce, nxt.end) - cs) <= 7.5)
+                bool shortRapid = endsSent && gap <= 0.45 && ct.Length <= 42 && (ct.Length + 1 + nt.Length) <= 120 && (Math.Max(ce, nxt.end) - cs) <= 5.5;
+                if ((!endsSent && gap <= 1.15 && (ct.Length + 1 + nt.Length) <= 165 && (Math.Max(ce, nxt.end) - cs) <= 7.5) || shortRapid)
                 {
                     ct = ct + " " + nt;
                     ce = Math.Max(ce, nxt.end);
@@ -1014,7 +1023,7 @@ namespace FoneBrowser
     postNative({ type: 'no_captions', videoKey: state.videoKey });
   }
   function lookahead(startIdx){
-    const endIdx = Math.min(state.cues.length - 1, startIdx + 5);
+    const endIdx = Math.min(state.cues.length - 1, startIdx + 10);
     for (let i = startIdx; i <= endIdx; i++) {
       const c = state.cues[i];
       if (!c || state.audioCache.has(c.id) || state.pendingReq.has(c.id)) continue;
@@ -1143,7 +1152,7 @@ namespace FoneBrowser
       if (idx >= 0 && p.text) { state.cues[idx].text = p.text; state.cues[idx].translated = true; }
       if (p.dataUrl) {
         state.audioCache.set(p.id, p.dataUrl);
-        if (state.audioCache.size > 50) state.audioCache.delete(state.audioCache.keys().next().value);
+        if (state.audioCache.size > 85) state.audioCache.delete(state.audioCache.keys().next().value);
         if (idx >= 0 && !state.activeAudio && state.video && !state.video.paused && !state.playedIds.has(p.id)) {
           const c = state.cues[idx]; const t = state.video.currentTime || 0;
           if (t >= c.start - 0.15 && t <= Math.max(c.end + 0.85, c.start + 2.2)) playCue(c, idx);

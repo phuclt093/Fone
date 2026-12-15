@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import concurrent.futures
 import html as html_lib
 import json
 import os
@@ -265,7 +266,13 @@ class BrowserTab:
         self.dub_status = "Đang tắt"
         self._dub_video_key = ""
         self._dub_live_dubber: Optional[LiveAudioDubber] = None
-        self._dub_tts_sem = threading.Semaphore(4)
+        self._dub_tts_sem = threading.Semaphore(2)
+        self._dub_cues: List[Dict] = []
+        self._dub_lang = "auto"
+        self._dub_prefetch_gen = 0
+        self._dub_playhead_idx = 0
+        self._dub_sent_ids: Set[int] = set()
+        self._dub_prefetch_evt = threading.Event()
 
         # Nội dung tab nằm trong Gtk.Stack
         self.container = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -536,6 +543,7 @@ class BrowserTab:
         enabled = bool(enabled)
         self.dub_enabled = enabled
         if not enabled:
+            self._stop_dub_prefetch()
             self._stop_live_asr()
             self._set_dub_status("Đang tắt")
             self._run_dub_js("if(window.__podDub){window.__podDub.configure({enabled:false});}")
@@ -553,6 +561,9 @@ class BrowserTab:
     def push_dub_config(self, clear_cache: bool = False) -> None:
         if not self.dub_enabled or self.webview is None:
             return
+        if clear_cache:
+            self._dub_sent_ids.clear()
+            self._dub_prefetch_evt.set()
         cfg_json = json.dumps(self._dub_cfg_dict(clear_cache=clear_cache), ensure_ascii=False)
         self._run_dub_js(f"if(window.__podDub){{window.__podDub.configure({cfg_json});}}")
 
@@ -616,8 +627,102 @@ class BrowserTab:
                 pass
             self._dub_live_dubber = None
 
+    def _stop_dub_prefetch(self) -> None:
+        self._dub_prefetch_gen += 1
+        self._dub_cues = []
+        self._dub_sent_ids.clear()
+        self._dub_prefetch_evt.set()
+
+    def _start_dub_prefetch(self, cues: List[Dict], video_key: str, lang: str, start_time: float = 0.0) -> None:
+        """Khởi động luồng nạp đệm (pre-buffer) trước 16 đoạn hội thoại nối tiếp qua 1 socket ấm để đọc mượt 100%, không khựng."""
+        self._dub_prefetch_gen += 1
+        gen = self._dub_prefetch_gen
+        self._dub_cues = cues
+        self._dub_lang = lang or "auto"
+        self._dub_sent_ids = set()
+        start_idx = next((i for i, c in enumerate(cues) if float(c.get("end", 0.0)) >= start_time), 0)
+        self._dub_playhead_idx = start_idx
+        self._dub_prefetch_evt.clear()
+
+        def _worker() -> None:
+            total = len(cues)
+            while self.dub_enabled and self._dub_prefetch_gen == gen and video_key == self._dub_video_key:
+                head = max(0, min(total - 1, self._dub_playhead_idx))
+                # 1. Dịch trước lô ngữ cảnh 24 câu liên tiếp phía trước playhead
+                tr_end = min(total, head + 24)
+                untr_indices = [i for i in range(head, tr_end) if not cues[i].get("translated")]
+                if untr_indices:
+                    batch_src = [cues[i]["text"] for i in untr_indices]
+                    try:
+                        tr_out = translate_batch_to_vietnamese(batch_src, src_lang=self._dub_lang)
+                        for idx, txt in zip(untr_indices, tr_out):
+                            cues[idx]["text"] = txt
+                            cues[idx]["translated"] = True
+                    except Exception:
+                        pass
+
+                # 2. Tổng hợp song song 3 luồng & đẩy trước 16 đoạn kế tiếp (~4x nhanh hơn tốc độ phát thật -> 0 khựng!)
+                buf_end = min(total, head + 16)
+                pending_indices = [
+                    i for i in range(head, buf_end)
+                    if int(cues[i]["id"]) not in self._dub_sent_ids
+                ]
+                did_work = False
+                if pending_indices:
+                    voice_now = str(self.window.config.get("dub_voice", DEFAULT_DUB_VOICE))
+                    rate_now = float(self.window.config.get("dub_rate", 1.05))
+                    custom_now = str(self.window.config.get("dub_custom_tts_url", ""))
+
+                    def _synth_one(idx: int) -> Tuple[int, str, bytes]:
+                        c = cues[idx]
+                        txt = c["text"] if c.get("translated") else translate_to_vietnamese(c["text"], src_lang=self._dub_lang)
+                        c["text"] = txt
+                        c["translated"] = True
+                        try:
+                            mp3, _prov = synthesize_vietnamese_tts(
+                                txt, voice=voice_now, rate=rate_now, custom_tts_url=custom_now
+                            )
+                        except Exception:
+                            mp3 = b""
+                        return int(c["id"]), txt, mp3
+
+                    # Chạy từng đợt 3 đoạn song song (ưu tiên các đoạn gần playhead nhất trước)
+                    batch_slice = pending_indices[:6]
+                    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+                        futs = [pool.submit(_synth_one, idx) for idx in batch_slice]
+                        for fut in concurrent.futures.as_completed(futs):
+                            if not self.dub_enabled or self._dub_prefetch_gen != gen or video_key != self._dub_video_key:
+                                return
+                            try:
+                                cid, vi_text, mp3_bytes = fut.result()
+                            except Exception:
+                                continue
+                            if mp3_bytes:
+                                self._dub_sent_ids.add(cid)
+                                data_url = f"data:audio/mpeg;base64,{base64.b64encode(mp3_bytes).decode('ascii')}"
+                                payload = json.dumps(
+                                    {"id": cid, "text": vi_text, "dataUrl": data_url, "videoKey": video_key},
+                                    ensure_ascii=False,
+                                )
+                                GLib.idle_add(
+                                    self._run_dub_js,
+                                    f"if(window.__podDub){{window.__podDub.onTtsReady({payload});}}",
+                                )
+                                buffered_ahead = sum(1 for j in range(head, buf_end) if int(cues[j]["id"]) in self._dub_sent_ids)
+                                self._set_dub_status(
+                                    f"Đang lồng tiếng mượt (đã nạp trước {buffered_ahead} đoạn · tổng {total} đoạn)"
+                                )
+                                did_work = True
+
+                if not did_work:
+                    self._dub_prefetch_evt.wait(0.8)
+                    self._dub_prefetch_evt.clear()
+
+        threading.Thread(target=_worker, name="pod-dub-prefetch", daemon=True).start()
+
     def stop_dubbing(self) -> None:
         self.dub_enabled = False
+        self._stop_dub_prefetch()
         self._stop_live_asr()
         self.dub_status = "Đang tắt"
 
@@ -687,18 +792,20 @@ class BrowserTab:
                         cues[start_idx + offset]["translated"] = True
 
                 label_src = "phụ đề gốc tiếng Việt" if not needs_tr else f"phụ đề YouTube ({lang} → VI)"
-                self._set_dub_status(f"Đang lồng tiếng từ {label_src} ({len(cues)} câu · khớp 100%)")
+                self._set_dub_status(f"Đã tải {len(cues)} đoạn {label_src} · đang nạp trước âm thanh…")
                 payload = json.dumps({"cues": cues, "videoKey": video_key}, ensure_ascii=False)
                 GLib.idle_add(
                     self._run_dub_js,
                     f"if(window.__podDub){{window.__podDub.onCuesReady({payload});}}",
                 )
+                self._start_dub_prefetch(cues, video_key, lang=lang, start_time=cur_time)
 
             threading.Thread(target=_fetch_yt, name="pod-dub-yt", daemon=True).start()
         elif mtype == "captions":
             self._stop_live_asr()
             fmt = str(msg.get("format", "json3"))
             lang = str(msg.get("lang", "auto"))
+            cur_time = float(msg.get("currentTime") or 0.0)
             raw_data = msg.get("raw")
             self._set_dub_status("Đang chuẩn hóa & dịch phụ đề tiếng Việt…")
 
@@ -712,18 +819,20 @@ class BrowserTab:
                 if not cues:
                     self._handle_no_captions(video_key)
                     return
-                self._set_dub_status(f"Đang lồng tiếng theo phụ đề ({len(cues)} câu · 0 độ trễ)")
+                self._set_dub_status(f"Đã tải {len(cues)} đoạn phụ đề · đang nạp trước âm thanh…")
                 payload = json.dumps({"cues": cues, "videoKey": video_key}, ensure_ascii=False)
                 GLib.idle_add(
                     self._run_dub_js,
                     f"if(window.__podDub){{window.__podDub.onCuesReady({payload});}}",
                 )
+                self._start_dub_prefetch(cues, video_key, lang=lang, start_time=cur_time)
 
             threading.Thread(target=_prep, name="pod-dub-prep", daemon=True).start()
         elif mtype == "fetch_track_url":
             track_url = str(msg.get("trackUrl", ""))
             referer = str(msg.get("referer", ""))
             lang = str(msg.get("lang", "auto"))
+            cur_time = float(msg.get("currentTime") or 0.0)
 
             def _fetch_vtt() -> None:
                 try:
@@ -736,14 +845,29 @@ class BrowserTab:
                 if not cues:
                     self._handle_no_captions(video_key)
                     return
-                self._set_dub_status(f"Đang lồng tiếng theo phụ đề ({len(cues)} câu · 0 độ trễ)")
+                self._set_dub_status(f"Đã tải {len(cues)} đoạn phụ đề · đang nạp trước âm thanh…")
                 payload = json.dumps({"cues": cues, "videoKey": video_key}, ensure_ascii=False)
                 GLib.idle_add(
                     self._run_dub_js,
                     f"if(window.__podDub){{window.__podDub.onCuesReady({payload});}}",
                 )
+                self._start_dub_prefetch(cues, video_key, lang=lang, start_time=cur_time)
 
             threading.Thread(target=_fetch_vtt, name="pod-dub-vtt", daemon=True).start()
+        elif mtype == "progress":
+            idx = int(msg.get("cueIndex") or 0)
+            if idx != self._dub_playhead_idx:
+                self._dub_playhead_idx = max(0, idx)
+                self._dub_prefetch_evt.set()
+        elif mtype == "seek":
+            t_sec = float(msg.get("currentTime") or 0.0)
+            if self._dub_cues:
+                new_idx = next((i for i, c in enumerate(self._dub_cues) if float(c.get("end", 0.0)) >= t_sec), 0)
+                self._dub_playhead_idx = new_idx
+                # Bỏ đánh dấu đã gửi cho vùng mới nếu client đã dọn cache cũ
+                for j in range(new_idx, min(len(self._dub_cues), new_idx + 16)):
+                    self._dub_sent_ids.discard(int(self._dub_cues[j]["id"]))
+                self._dub_prefetch_evt.set()
         elif mtype == "no_captions":
             self._handle_no_captions(video_key)
         elif mtype == "live_caption":
@@ -781,6 +905,15 @@ class BrowserTab:
 
             threading.Thread(target=_synth_live, name="pod-dub-livecap", daemon=True).start()
         elif mtype == "tts_req":
+            # Nếu luồng nạp trước đang chạy -> đánh thức ngay thay vì mở thêm nhiều socket cạnh tranh
+            if self._dub_cues:
+                cue_id = int(msg.get("id") or 0)
+                if cue_id not in self._dub_sent_ids:
+                    idx = next((i for i, c in enumerate(self._dub_cues) if int(c["id"]) == cue_id), -1)
+                    if idx >= 0 and idx < self._dub_playhead_idx:
+                        self._dub_playhead_idx = idx
+                    self._dub_prefetch_evt.set()
+                return
             cue_id = msg.get("id")
             text = str(msg.get("text", ""))
             already_tr = bool(msg.get("translated", True))

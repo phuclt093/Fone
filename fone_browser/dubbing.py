@@ -293,40 +293,57 @@ def _synthesize_edge_neural(
     voice: str = DEFAULT_DUB_VOICE,
     rate: float = 1.0,
     pitch: str = "+0Hz",
-    timeout: float = 12.0,
+    timeout: float = 8.0,
     _retried_skew: bool = False,
 ) -> bytes:
-    """Tổng hợp giọng nói Neural tiếng Việt từ Microsoft Edge TTS (WebSocket thuần stdlib)."""
-    global _clock_skew_seconds
-
-    gec = generate_sec_ms_gec_v2()
-    cid = uuid.uuid4().hex
-    muid = secrets.token_hex(16).upper()
-    path = (
-        f"{_EDGE_PATH}?TrustedClientToken={_TRUSTED_CLIENT_TOKEN}"
-        f"&ConnectionId={cid}&Sec-MS-GEC={gec}&Sec-MS-GEC-Version={_SEC_MS_GEC_VERSION}"
+    """Tổng hợp giọng nói Neural tiếng Việt từ Microsoft Edge TTS (tái sử dụng kết nối WebSocket ấm)."""
+    return _EDGE_POOL.synthesize(
+        text=text,
+        voice=voice,
+        rate=rate,
+        pitch=pitch,
+        timeout=timeout,
+        _retried_skew=_retried_skew,
     )
-    ws_key = base64.b64encode(secrets.token_bytes(16)).decode("ascii")
-    req = (
-        f"GET {path} HTTP/1.1\r\n"
-        f"Host: {_EDGE_HOST}\r\n"
-        "Upgrade: websocket\r\n"
-        "Connection: Upgrade\r\n"
-        f"Sec-WebSocket-Key: {ws_key}\r\n"
-        "Sec-WebSocket-Version: 13\r\n"
-        "Origin: chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold\r\n"
-        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-        "(KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0\r\n"
-        f"Cookie: muid={muid};\r\n"
-        "Pragma: no-cache\r\n"
-        "Cache-Control: no-cache\r\n\r\n"
-    ).encode("ascii")
 
-    ctx = ssl.create_default_context()
-    raw_sock = socket.create_connection((_EDGE_HOST, 443), timeout=timeout)
-    sock = ctx.wrap_socket(raw_sock, server_hostname=_EDGE_HOST)
-    sock.settimeout(timeout)
-    try:
+
+class _EdgeTtsPool:
+    """Tổng hợp Edge Neural TTS siêu nhanh (socket mới cho mỗi turn tránh treo 4.5s khi tái sử dụng + Circuit Breaker)."""
+
+    def __init__(self) -> None:
+        self._state_lock = threading.Lock()
+        self._consecutive_fails = 0
+        self._cooldown_until = 0.0
+
+    def _connect(self, timeout: float, _retried_skew: bool) -> ssl.SSLSocket:
+        global _clock_skew_seconds
+        gec = generate_sec_ms_gec_v2()
+        cid = uuid.uuid4().hex
+        muid = secrets.token_hex(16).upper()
+        path = (
+            f"{_EDGE_PATH}?TrustedClientToken={_TRUSTED_CLIENT_TOKEN}"
+            f"&ConnectionId={cid}&Sec-MS-GEC={gec}&Sec-MS-GEC-Version={_SEC_MS_GEC_VERSION}"
+        )
+        ws_key = base64.b64encode(secrets.token_bytes(16)).decode("ascii")
+        req = (
+            f"GET {path} HTTP/1.1\r\n"
+            f"Host: {_EDGE_HOST}\r\n"
+            "Upgrade: websocket\r\n"
+            "Connection: Upgrade\r\n"
+            f"Sec-WebSocket-Key: {ws_key}\r\n"
+            "Sec-WebSocket-Version: 13\r\n"
+            "Origin: chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold\r\n"
+            "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0\r\n"
+            f"Cookie: muid={muid};\r\n"
+            "Pragma: no-cache\r\n"
+            "Cache-Control: no-cache\r\n\r\n"
+        ).encode("ascii")
+
+        ctx = ssl.create_default_context()
+        raw_sock = socket.create_connection((_EDGE_HOST, 443), timeout=timeout)
+        sock = ctx.wrap_socket(raw_sock, server_hostname=_EDGE_HOST)
+        sock.settimeout(timeout)
         sock.sendall(req)
         resp = b""
         while b"\r\n\r\n" not in resp:
@@ -339,6 +356,7 @@ def _synthesize_edge_neural(
         header_block = resp.split(b"\r\n\r\n", 1)[0].decode("latin1", errors="replace")
         status_line = header_block.split("\r\n", 1)[0]
         if "101" not in status_line:
+            sock.close()
             if "403" in status_line and not _retried_skew:
                 for ln in header_block.split("\r\n")[1:]:
                     if ln.lower().startswith("date:"):
@@ -349,11 +367,7 @@ def _synthesize_edge_neural(
                         except Exception:
                             pass
                         break
-                sock.close()
-                return _synthesize_edge_neural(
-                    text=text, voice=voice, rate=rate, pitch=pitch,
-                    timeout=timeout, _retried_skew=True,
-                )
+                return self._connect(timeout, True)
             raise RuntimeError(f"Edge TTS handshake failed: {status_line}")
 
         ts = time.strftime("%a %b %d %Y %H:%M:%S GMT+0000 (Coordinated Universal Time)", time.gmtime())
@@ -366,44 +380,74 @@ def _synthesize_edge_neural(
             '"outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}\r\n'
         )
         _ws_send_text(sock, cfg_msg)
+        return sock
 
-        safe_text = xml_escape(text)
-        rate_str = _format_rate_pct(rate)
-        ssml_msg = (
-            f"X-RequestId:{uuid.uuid4().hex}\r\n"
-            "Content-Type:application/ssml+xml\r\n"
-            f"X-Timestamp:{ts}Z\r\n"
-            "Path:ssml\r\n\r\n"
-            "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='vi-VN'>"
-            f"<voice name='{voice}'>"
-            f"<prosody pitch='{pitch}' rate='{rate_str}' volume='+0%'>{safe_text}</prosody>"
-            "</voice></speak>"
-        )
-        _ws_send_text(sock, ssml_msg)
+    def synthesize(
+        self,
+        text: str,
+        voice: str,
+        rate: float,
+        pitch: str,
+        timeout: float = 3.2,
+        _retried_skew: bool = False,
+    ) -> bytes:
+        with self._state_lock:
+            if time.monotonic() < self._cooldown_until:
+                raise RuntimeError("Edge TTS in fast cooldown")
 
-        audio = bytearray()
-        while True:
-            opcode, data = _ws_recv_frame(sock)
-            if opcode == 1:
-                if b"Path:turn.end" in data:
-                    break
-            elif opcode == 2 and len(data) > 2:
-                hlen = struct.unpack("!H", data[:2])[0]
-                if 2 + hlen <= len(data) and b"Path:audio" in data[2:2 + hlen]:
-                    audio.extend(data[2 + hlen:])
-            elif opcode == 8:
-                break
-            elif opcode == 9:
-                # Ping -> Pong
-                pass
-        if not audio:
-            raise RuntimeError("Edge TTS returned empty audio")
-        return bytes(audio)
-    finally:
+        t_lim = min(timeout, 3.2)
+        sock: Optional[ssl.SSLSocket] = None
         try:
-            sock.close()
+            sock = self._connect(t_lim, _retried_skew)
+            sock.settimeout(t_lim)
+            ts = time.strftime("%a %b %d %Y %H:%M:%S GMT+0000 (Coordinated Universal Time)", time.gmtime())
+            safe_text = xml_escape(text)
+            rate_str = _format_rate_pct(rate)
+            ssml_msg = (
+                f"X-RequestId:{uuid.uuid4().hex}\r\n"
+                "Content-Type:application/ssml+xml\r\n"
+                f"X-Timestamp:{ts}Z\r\n"
+                "Path:ssml\r\n\r\n"
+                "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='vi-VN'>"
+                f"<voice name='{voice}'>"
+                f"<prosody pitch='{pitch}' rate='{rate_str}' volume='+0%'>{safe_text}</prosody>"
+                "</voice></speak>"
+            )
+            _ws_send_text(sock, ssml_msg)
+
+            audio = bytearray()
+            while True:
+                opcode, data = _ws_recv_frame(sock)
+                if opcode == 1:
+                    if b"Path:turn.end" in data:
+                        break
+                elif opcode == 2 and len(data) > 2:
+                    hlen = struct.unpack("!H", data[:2])[0]
+                    if 2 + hlen <= len(data) and b"Path:audio" in data[2:2 + hlen]:
+                        audio.extend(data[2 + hlen:])
+                elif opcode == 8:
+                    break
+            if not audio:
+                raise RuntimeError("Edge TTS returned empty audio")
+            with self._state_lock:
+                self._consecutive_fails = 0
+                self._cooldown_until = 0.0
+            return bytes(audio)
         except Exception:
-            pass
+            with self._state_lock:
+                self._consecutive_fails += 1
+                if self._consecutive_fails >= 3:
+                    self._cooldown_until = time.monotonic() + 60.0
+            raise
+        finally:
+            if sock is not None:
+                try:
+                    sock.close()
+                except Exception:
+                    pass
+
+
+_EDGE_POOL = _EdgeTtsPool()
 
 
 def _synthesize_custom_local_tts(text: str, url: str, voice: str, rate: float, timeout: float = 15.0) -> bytes:
@@ -538,16 +582,12 @@ def synthesize_vietnamese_tts(
             audio = b""
 
     if not audio:
-        for attempt in range(2):
-            try:
-                audio = _synthesize_edge_neural(clean, voice=voice_id, rate=rate_clamped)
-                if audio:
-                    provider = "edge-neural"
-                    break
-            except Exception:
-                audio = b""
-                if attempt == 0:
-                    time.sleep(0.45)
+        try:
+            audio = _synthesize_edge_neural(clean, voice=voice_id, rate=rate_clamped)
+            if audio:
+                provider = "edge-neural"
+        except Exception:
+            audio = b""
 
     if not audio:
         audio = _synthesize_google_tts_fallback(clean)
@@ -823,11 +863,17 @@ def merge_subtitle_cues(
         combined_len = len(cur_text) + 1 + len(nxt_txt)
         combined_dur = max(cur_end, nxt.end) - cur_start
 
+        # Gộp cả câu cực ngắn liên tiếp sát nhau (<= 0.45s, câu cũ <= 42 ký tự) để giọng đọc liền mạch, không ngắt 1 giây 1 lần
+        short_rapid_pair = (
+            ends_sentence
+            and gap <= 0.45
+            and len(cur_text) <= 42
+            and combined_len <= 120
+            and combined_dur <= 5.5
+        )
         if (
-            not ends_sentence
-            and gap <= max_gap
-            and combined_len <= max_chars
-            and combined_dur <= max_duration
+            (not ends_sentence and gap <= max_gap and combined_len <= max_chars and combined_dur <= max_duration)
+            or short_rapid_pair
         ):
             cur_text = f"{cur_text} {nxt_txt}"
             cur_end = max(cur_end, nxt.end)

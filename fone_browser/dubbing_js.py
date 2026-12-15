@@ -509,6 +509,7 @@ def build_dubbing_controller_js(initial_cfg: dict) -> str:
 
     state.playedIds.add(cue.id);
     if (state.queuedNextIdx === idx) state.queuedNextIdx = -1;
+    postNative({{ type: 'progress', cueIndex: idx, videoKey: state.videoKey }});
     const audio = new Audio(dataUrl);
     state.activeAudio = audio;
 
@@ -638,6 +639,7 @@ def build_dubbing_controller_js(initial_cfg: dict) -> str:
         hideSubtitle();
         if (state.mode === 'subtitle' && state.cues.length) {{
           const t = v.currentTime || 0;
+          postNative({{ type: 'seek', currentTime: t, videoKey: state.videoKey }});
           const idx = state.cues.findIndex(c => c.end >= t);
           if (idx >= 0) requestLookahead(idx);
         }}
@@ -797,7 +799,7 @@ def build_dubbing_controller_js(initial_cfg: dict) -> str:
       }}
       if (payload.dataUrl) {{
         state.audioCache.set(payload.id, payload.dataUrl);
-        if (state.audioCache.size > 50) {{
+        if (state.audioCache.size > 85) {{
           const firstKey = state.audioCache.keys().next().value;
           state.audioCache.delete(firstKey);
         }}

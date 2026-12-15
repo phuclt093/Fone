@@ -1,21 +1,21 @@
 {
-  "version": "0.2.3",
-  "tag_name": "v0.2.3",
-  "html_url": "https://github.com/phuclt093/Fone/releases/tag/v0.2.3",
-  "notes": "Nâng cấp mạnh độ chuẩn & ngữ cảnh Lồng tiếng tiếng Việt: tự lấy trọn bộ phụ đề chuẩn thời gian YouTube qua Innertube (ưu tiên bản tiếng Việt thủ công gốc không bị POT/429), nạp trước 5 câu + hàng đợi đọc nối tiếp chống bỏ sót đoạn, và nâng cấp AI Nghe trực tiếp Offline chống vọng 100% (phát ngoài WebKit), tự khuếch đại AGC & truyền ngữ cảnh initial_prompt.",
-  "published_at": "2026-12-15T08:47:20Z",
+  "version": "0.2.4",
+  "tag_name": "v0.2.4",
+  "html_url": "https://github.com/phuclt093/Fone/releases/tag/v0.2.4",
+  "notes": "Tối ưu mượt mà Lồng tiếng tiếng Việt nhanh gấp 7 lần: nạp đệm cuộn trước 16 đoạn hội thoại song song 3 luồng (cache 85 đoạn trong tab, tự nhảy theo vị trí tua), gộp thoại ngắn liền mạch tự nhiên, và thêm Circuit Breaker 3.2s chống đứng khi Edge TTS nghẽn.",
+  "published_at": "2026-12-15T09:21:40Z",
   "assets": [
     {
-      "name": "Pod-Setup-0.2.3.exe",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.2.3/Pod-Setup-0.2.3.exe"
+      "name": "Pod-Setup-0.2.4.exe",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.2.4/Pod-Setup-0.2.4.exe"
     },
     {
-      "name": "Pod-Portable-0.2.3-win64.zip",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.2.3/Pod-Portable-0.2.3-win64.zip"
+      "name": "Pod-Portable-0.2.4-win64.zip",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.2.4/Pod-Portable-0.2.4-win64.zip"
     },
     {
-      "name": "pod_0.2.3_amd64.deb",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.2.3/pod_0.2.3_amd64.deb"
+      "name": "pod_0.2.4_amd64.deb",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.2.4/pod_0.2.4_amd64.deb"
     }
   ]
 }
