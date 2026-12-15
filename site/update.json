@@ -1,21 +1,21 @@
 {
-  "version": "0.1.14",
-  "tag_name": "v0.1.14",
-  "html_url": "https://github.com/phuclt093/Fone/releases/tag/v0.1.14",
-  "notes": "Nâng cấp biểu tượng linh vật Pod bản phá cách: Cáo đen tuyền mắt xanh dương ôm quả bom xanh lá ngọc đang cháy ngòi bắn tia lửa, đồng bộ trọn bộ SVG/ICO Windows, trang Tab mới (pod://newtab) và giao diện pod-browser.pages.dev.",
-  "published_at": "2026-12-15T04:11:00Z",
+  "version": "0.1.15",
+  "tag_name": "v0.1.15",
+  "html_url": "https://github.com/phuclt093/Fone/releases/tag/v0.1.15",
+  "notes": "Đồng bộ hoàn toàn tên bộ cài & tệp thực thi sang Pod: Pod-Setup-0.1.15.exe (Pod.exe), Pod-Portable-0.1.15-win64.zip và pod_0.1.15_amd64.deb (tự thay thế mượt gói fone cũ).",
+  "published_at": "2026-12-15T04:50:00Z",
   "assets": [
     {
-      "name": "Fone-Setup-0.1.14.exe",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.14/Fone-Setup-0.1.14.exe"
+      "name": "Pod-Setup-0.1.15.exe",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.15/Pod-Setup-0.1.15.exe"
     },
     {
-      "name": "Fone-Portable-0.1.14-win64.zip",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.14/Fone-Portable-0.1.14-win64.zip"
+      "name": "Pod-Portable-0.1.15-win64.zip",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.15/Pod-Portable-0.1.15-win64.zip"
     },
     {
-      "name": "fone_0.1.14_amd64.deb",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.14/fone_0.1.14_amd64.deb"
+      "name": "pod_0.1.15_amd64.deb",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.15/pod_0.1.15_amd64.deb"
     }
   ]
 }

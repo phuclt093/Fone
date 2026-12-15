@@ -1,4 +1,4 @@
-name: Build & Release Fone Browser Installers
+name: Build & Release Pod Browser Installers
 
 on:
   push:
@@ -28,12 +28,12 @@ jobs:
           else
             bash packaging/linux/build-deb.sh
           fi
-          dpkg-deb --info dist/fone_*.deb
-          dpkg-deb --contents dist/fone_*.deb
+          dpkg-deb --info dist/pod_*.deb
+          dpkg-deb --contents dist/pod_*.deb
       - uses: actions/upload-artifact@v4
         with:
-          name: fone-linux-deb
-          path: dist/fone_*.deb
+          name: pod-linux-deb
+          path: dist/pod_*.deb
 
   windows:
     runs-on: windows-latest
@@ -51,10 +51,10 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: fone-windows-installer
+          name: pod-windows-installer
           path: |
-            dist/Fone-Setup-*.exe
-            dist/Fone-Portable-*.zip
+            dist/Pod-Setup-*.exe
+            dist/Pod-Portable-*.zip
 
   release:
     needs: [linux, windows]
@@ -71,5 +71,5 @@ jobs:
           files: release-files/*
           body: |
             ## Bộ cài nhấp đúp Pod Browser (Miễn phí — Giấy phép MIT)
-            - **Windows 10/11 (64-bit):** Tải `Fone-Setup-*.exe`, nhấp đúp → Next → Install (hoặc dùng bản `Fone-Portable-*-win64.zip`).
-            - **Ubuntu / Linux Mint / Debian:** Tải `fone_*_amd64.deb`, nhấp đúp → bấm **Install**.
+            - **Windows 10/11 (64-bit):** Tải `Pod-Setup-*.exe`, nhấp đúp → Next → Install (hoặc dùng bản `Pod-Portable-*-win64.zip`).
+            - **Ubuntu / Linux Mint / Debian:** Tải `pod_*_amd64.deb`, nhấp đúp → bấm **Install**.

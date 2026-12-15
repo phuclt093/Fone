@@ -6,7 +6,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 DEFAULT_VER="$(tr -d '[:space:]' < "$ROOT_DIR/VERSION" 2>/dev/null || echo 0.1.0)"
 VERSION="${FONE_VERSION:-$DEFAULT_VER}"
 ARCH="$(dpkg --print-architecture 2>/dev/null || echo amd64)"
-PKG_NAME="fone_${VERSION}_${ARCH}"
+PKG_NAME="pod_${VERSION}_${ARCH}"
 STAGE="$ROOT_DIR/build/deb-stage/$PKG_NAME"
 OUT_DIR="$ROOT_DIR/dist"
 OUT_DEB="$OUT_DIR/${PKG_NAME}.deb"
@@ -65,12 +65,15 @@ fi
 INSTALLED_KB="$(du -sk "$STAGE/usr" | awk '{print $1}')"
 
 cat > "$STAGE/DEBIAN/control" <<EOF
-Package: fone
+Package: pod
 Version: ${VERSION}
 Section: web
 Priority: optional
 Architecture: ${ARCH}
 Installed-Size: ${INSTALLED_KB}
+Replaces: fone
+Conflicts: fone
+Provides: fone
 Maintainer: Pod Browser Contributors <pod@localhost>
 Depends: python3, python3-gi, gir1.2-gtk-3.0, gir1.2-webkit2-4.1, gstreamer1.0-libav, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-plugins-ugly
 Description: Pod — Trình duyệt web siêu nhẹ tối ưu RAM & tốc độ

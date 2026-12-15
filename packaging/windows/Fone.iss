@@ -2,7 +2,7 @@
 ; Không cần quyền Admin, siêu nhẹ, dùng nhân Edge WebView2 có sẵn trên Windows 10/11.
 
 #ifndef AppVersion
-  #define AppVersion "0.1.14"
+  #define AppVersion "0.1.15"
 #endif
 
 [Setup]
@@ -12,12 +12,12 @@ AppVersion={#AppVersion}
 AppVerName=Pod Browser {#AppVersion} — Trình duyệt siêu nhẹ
 AppPublisher=Pod Browser Contributors (MIT License)
 AppPublisherURL=https://github.com/phuclt093/Fone
-DefaultDirName={autopf}\Fone
+DefaultDirName={autopf}\Pod
 DefaultGroupName=Pod Browser
 AllowNoIcons=yes
 LicenseFile=..\..\LICENSE
 OutputDir=..\..\dist
-OutputBaseFilename=Fone-Setup-{#AppVersion}
+OutputBaseFilename=Pod-Setup-{#AppVersion}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -28,7 +28,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=yes
 SetupIconFile=..\..\platform\windows\fone.ico
 UninstallDisplayName=Pod Browser — Trình duyệt siêu nhẹ
-UninstallDisplayIcon={app}\Fone.exe
+UninstallDisplayIcon={app}\Pod.exe
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -50,10 +50,10 @@ Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\Pod Browser"; Filename: "{app}\Fone.exe"
+Name: "{group}\Pod Browser"; Filename: "{app}\Pod.exe"
 Name: "{group}\Gỡ cài đặt Pod Browser"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\Pod"; Filename: "{app}\Fone.exe"; Tasks: desktopicon
+Name: "{autodesktop}\Pod"; Filename: "{app}\Pod.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\Fone.exe"; Description: "{cm:LaunchNow}"; Flags: nowait postinstall skipifsilent runasoriginaluser
-Filename: "{app}\Fone.exe"; Flags: nowait postinstall skipifnotsilent runasoriginaluser
+Filename: "{app}\Pod.exe"; Description: "{cm:LaunchNow}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+Filename: "{app}\Pod.exe"; Flags: nowait postinstall skipifnotsilent runasoriginaluser

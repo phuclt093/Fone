@@ -143,7 +143,7 @@ namespace FoneBrowser
                     }
 
                     string setupUrl = null;
-                    string assetName = "Fone-Setup-" + latest + ".exe";
+                    string assetName = "Pod-Setup-" + latest + ".exe";
                     if (data != null && data.ContainsKey("assets") && data["assets"] is ArrayList arr)
                     {
                         foreach (var item in arr)
