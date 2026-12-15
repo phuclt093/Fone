@@ -10,9 +10,18 @@ from .url_utils import SEARCH_ENGINES, display_host
 
 _LOGO_SVG = """<svg viewBox="0 0 128 128" width="58" height="58" fill="none" aria-hidden="true">
   <defs>
-    <radialGradient id="pg" cx="38%" cy="30%" r="70%">
+    <radialGradient id="pg" cx="38%" cy="32%" r="68%">
       <stop offset="0%" stop-color="#86efac"/><stop offset="28%" stop-color="#22c55e"/>
       <stop offset="68%" stop-color="#059669"/><stop offset="100%" stop-color="#022c22"/>
+    </radialGradient>
+    <linearGradient id="pcap" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e2e8f0"/><stop offset="45%" stop-color="#64748b"/><stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="pfuse" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#94a3b8"/><stop offset="65%" stop-color="#fde68a"/><stop offset="100%" stop-color="#fff"/>
+    </linearGradient>
+    <radialGradient id="pspk" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fff"/><stop offset="40%" stop-color="#fde047"/><stop offset="74%" stop-color="#38bdf8" stop-opacity=".65"/><stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
     </radialGradient>
     <linearGradient id="pb" x1="12%" y1="22%" x2="92%" y2="88%">
       <stop offset="0%" stop-color="#272c3a"/><stop offset="32%" stop-color="#11131b"/>
@@ -36,11 +45,21 @@ _LOGO_SVG = """<svg viewBox="0 0 128 128" width="58" height="58" fill="none" ari
       <stop offset="0%" stop-color="#94a3b8" stop-opacity=".55"/><stop offset="50%" stop-color="#38bdf8" stop-opacity=".4"/><stop offset="100%" stop-color="#4ade80" stop-opacity=".45"/>
     </linearGradient>
   </defs>
-  <circle cx="65" cy="66" r="42" fill="url(#pg)"/>
-  <path d="M44 37 C56 30, 74 30, 86 38" stroke="#dcfce7" stroke-opacity=".45" stroke-width="3" stroke-linecap="round"/>
-  <path d="M27 25 C14 40, 8 60, 11 80 C16 105, 40 123, 68 121 C94 119, 116 99, 118 72 C120 54, 114 37, 108 26 C106 39, 104 49, 102 58 C102 78, 88 94, 68 96 C47 98, 30 83, 28 63 C27 50, 27 37, 27 25 Z" fill="url(#pb)" stroke="url(#prim)" stroke-width="1.4"/>
-  <path d="M22 92 C38 112, 68 116, 91 104 C109 94, 118 73, 116 51 C115 39, 112 29, 108 22 C100 31, 94 40, 92 49 C99 54, 103 63, 101 73 C98 88, 84 99, 67 100 C48 101, 31 94, 22 92 Z" fill="url(#pr)" opacity=".94"/>
-  <path d="M108 22 C113 30, 117 42, 116 55 C112 48, 105 43, 97 41 C99 33, 103 27, 108 22 Z" fill="url(#pt)"/>
+  <g transform="translate(82 32) rotate(32)">
+    <rect x="-10" y="-7" width="20" height="11" rx="3" fill="url(#pcap)" stroke="#0f172a" stroke-width="1.4"/>
+    <rect x="-12" y="-10" width="24" height="5" rx="2.2" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.2"/>
+  </g>
+  <path d="M88 23 C91 14, 98 10, 105 12" stroke="#0f172a" stroke-width="5.2" stroke-linecap="round"/>
+  <path d="M88 23 C91 14, 98 10, 105 12" stroke="url(#pfuse)" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="107" cy="12" r="12" fill="url(#pspk)"/>
+  <path d="M107 2 L109.2 8.8 L116.5 6.8 L111.2 11.8 L116.8 16.6 L109.4 15 L107 21.5 L104.6 15 L97.6 16.4 L102.8 11.8 L97.8 6.8 L104.8 8.8 Z" fill="#fde047"/>
+  <path d="M107 5.5 L108.4 10 L113 10.5 L109.3 13 L110.8 17.5 L107 14.5 L103.2 17.5 L104.7 13 L101 10.5 L105.6 10 Z" fill="#fff"/>
+  <circle cx="96" cy="5.5" r="1.9" fill="#38bdf8"/><circle cx="119" cy="12.5" r="1.6" fill="#4ade80"/>
+  <circle cx="65" cy="67" r="41" fill="url(#pg)"/>
+  <path d="M46 39 C56 32, 71 32, 81 38" stroke="#ecfdf5" stroke-opacity=".62" stroke-width="3.6" stroke-linecap="round"/>
+  <path d="M27 25 C14 40, 8 60, 11 80 C16 105, 40 123, 68 121 C94 119, 116 99, 118 72 C120 55, 115 40, 109 29 C107 41, 104 51, 102 59 C102 79, 88 95, 68 97 C47 99, 30 84, 28 64 C27 51, 27 37, 27 25 Z" fill="url(#pb)" stroke="url(#prim)" stroke-width="1.4"/>
+  <path d="M22 92 C38 112, 68 116, 91 104 C109 94, 118 73, 116 53 C115 41, 112 32, 109 26 C101 34, 95 43, 93 51 C100 56, 103 65, 101 75 C98 89, 84 100, 67 101 C48 102, 31 94, 22 92 Z" fill="url(#pr)" opacity=".94"/>
+  <path d="M109 26 C114 33, 117 44, 116 57 C112 50, 106 45, 98 43 C100 36, 104 30, 109 26 Z" fill="url(#pt)"/>
   <path d="M48 27 L59 10 L66 29 Z" fill="#0d1018" stroke="#475569" stroke-opacity=".55" stroke-width="1"/>
   <path d="M52.5 26 L58.5 15.5 L62.5 27.5 Z" fill="#38bdf8" opacity=".88"/>
   <path d="M30 13 L45 25 C54 23, 64 25, 72 30 L84 39.5 C86 41.2, 85.5 44.5, 82.5 45.5 L67 49.5 C58 52, 51 59, 48 69 C44 79, 46 89, 53 95 C34 90, 20 75, 19 56 C18 40, 22 25, 30 13 Z" fill="url(#ph)" stroke="url(#prim)" stroke-width="1.2"/>
@@ -51,8 +70,6 @@ _LOGO_SVG = """<svg viewBox="0 0 128 128" width="58" height="58" fill="none" ari
   <path d="M50.2 37.4 C53.8 34.9, 59.2 35.8, 62.2 39.4 C58.6 41.2, 53.2 40.4, 50.2 37.4 Z" fill="#38bdf8"/>
   <ellipse cx="56.8" cy="38.2" rx="1.25" ry="2.2" transform="rotate(14 56.8 38.2)" fill="#082f49"/>
   <circle cx="55.1" cy="37.2" r="1.15" fill="#fff"/>
-  <circle cx="88" cy="22" r="3.3" fill="#38bdf8"/>
-  <circle cx="96" cy="17" r="2" fill="#4ade80"/>
 </svg>"""
 
 

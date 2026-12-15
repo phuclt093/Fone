@@ -204,6 +204,13 @@ namespace FoneBrowser
                 {
                     g.FillEllipse(eyeBrush, 49 * s, 34 * s, 12 * s, 7.5f * s);
                 }
+                // Tiny burning bomb fuse spark at top-right
+                using (var fusePen = new Pen(Color.FromArgb(203, 213, 225), Math.Max(1.1f, 5 * s)) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                using (var sparkBrush = new SolidBrush(Color.FromArgb(253, 224, 71)))
+                {
+                    g.DrawLine(fusePen, 86 * s, 26 * s, 104 * s, 13 * s);
+                    g.FillEllipse(sparkBrush, 99 * s, 6 * s, 16 * s, 16 * s);
+                }
             }
             return bmp;
         }

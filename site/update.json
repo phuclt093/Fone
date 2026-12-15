@@ -1,21 +1,21 @@
 {
-  "version": "0.1.13",
-  "tag_name": "v0.1.13",
-  "html_url": "https://github.com/phuclt093/Fone/releases/tag/v0.1.13",
-  "notes": "Cập nhật nhận diện linh vật Pod mới: Cáo đen tuyền mắt xanh dương ôm quả cầu xanh lá ngọc (khác biệt hoàn toàn với Firefox), đồng bộ icon SVG/ICO Windows, trang Tab mới (pod://newtab) và giao diện website pod-browser.pages.dev.",
-  "published_at": "2026-12-15T03:56:00Z",
+  "version": "0.1.14",
+  "tag_name": "v0.1.14",
+  "html_url": "https://github.com/phuclt093/Fone/releases/tag/v0.1.14",
+  "notes": "Nâng cấp biểu tượng linh vật Pod bản phá cách: Cáo đen tuyền mắt xanh dương ôm quả bom xanh lá ngọc đang cháy ngòi bắn tia lửa, đồng bộ trọn bộ SVG/ICO Windows, trang Tab mới (pod://newtab) và giao diện pod-browser.pages.dev.",
+  "published_at": "2026-12-15T04:11:00Z",
   "assets": [
     {
-      "name": "Fone-Setup-0.1.13.exe",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.13/Fone-Setup-0.1.13.exe"
+      "name": "Fone-Setup-0.1.14.exe",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.14/Fone-Setup-0.1.14.exe"
     },
     {
-      "name": "Fone-Portable-0.1.13-win64.zip",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.13/Fone-Portable-0.1.13-win64.zip"
+      "name": "Fone-Portable-0.1.14-win64.zip",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.14/Fone-Portable-0.1.14-win64.zip"
     },
     {
-      "name": "fone_0.1.13_amd64.deb",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.13/fone_0.1.13_amd64.deb"
+      "name": "fone_0.1.14_amd64.deb",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.14/fone_0.1.14_amd64.deb"
     }
   ]
 }
