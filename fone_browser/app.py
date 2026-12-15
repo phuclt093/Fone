@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html as html_lib
 import json
 import os
 import subprocess
@@ -11,6 +12,11 @@ import time
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 from urllib.parse import unquote, urlparse
+
+from .media_tune import configure_linux_media_env
+
+# Áp dụng tối ưu giải mã video phần cứng GPU (VA-API) trước khi nạp WebKit2GTK
+configure_linux_media_env()
 
 import gi
 
@@ -111,6 +117,8 @@ class BrowserTab:
         title: str = "Tab mới",
         hibernated: bool = False,
         lite_mode: bool = False,
+        related_view: Optional[WebKit2.WebView] = None,
+        auto_load: bool = True,
     ) -> None:
         BrowserTab._seq += 1
         self.tab_id = f"tab-{BrowserTab._seq}"
@@ -124,6 +132,9 @@ class BrowserTab:
         self.last_active_at = time.monotonic()
         self.is_loading = False
         self.progress = 0.0
+        self._crash_times: List[float] = []
+        self._related_view = related_view
+        self._auto_load = auto_load
 
         # Nội dung tab nằm trong Gtk.Stack
         self.container = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -192,8 +203,10 @@ class BrowserTab:
         if self.hibernated:
             self._show_hibernated_placeholder()
         else:
-            self._create_webview()
-            self.load_url(self.url)
+            self._create_webview(related_view=self._related_view)
+            self._related_view = None
+            if self._auto_load:
+                self.load_url(self.url)
 
         self.update_tab_label()
         self.container.show_all()
@@ -267,31 +280,40 @@ class BrowserTab:
             self.close_btn.show()
         self.update_tab_label()
 
-    def _create_webview(self) -> WebKit2.WebView:
-        ucm = WebKit2.UserContentManager()
-        if self.window.adblock_enabled and self.window.content_filter is not None:
-            ucm.add_filter(self.window.content_filter)
-        try:
-            ucm.register_script_message_handler("foneSettings")
-            ucm.connect("script-message-received::foneSettings", self._on_settings_message)
-        except Exception:
-            pass
+    def _create_webview(self, related_view: Optional[WebKit2.WebView] = None) -> WebKit2.WebView:
+        if related_view is not None:
+            # Dùng new_with_related_view chuẩn WebKit2GTK cho popup / target="_blank" để giữ window.opener và tránh đơ trang
+            wv = WebKit2.WebView.new_with_related_view(related_view)
+        else:
+            ucm = WebKit2.UserContentManager()
+            if self.window.adblock_enabled and self.window.content_filter is not None:
+                ucm.add_filter(self.window.content_filter)
+            try:
+                ucm.register_script_message_handler("foneSettings")
+                ucm.connect("script-message-received::foneSettings", self._on_settings_message)
+            except Exception:
+                pass
 
-        wv = WebKit2.WebView(
-            web_context=self.window.web_context,
-            user_content_manager=ucm,
-        )
+            wv = WebKit2.WebView(
+                web_context=self.window.web_context,
+                user_content_manager=ucm,
+            )
         self._apply_webview_settings(wv)
         wv.set_zoom_level(self.zoom_level)
 
         wv.connect("load-changed", self._on_load_changed)
+        wv.connect("load-failed", self._on_load_failed)
         wv.connect("notify::title", self._on_title_changed)
         wv.connect("notify::uri", self._on_uri_changed)
         wv.connect("notify::favicon", self._on_favicon_changed)
         wv.connect("notify::estimated-load-progress", self._on_progress_changed)
+        wv.connect("notify::is-web-process-responsive", self._on_responsiveness_changed)
+        wv.connect("web-process-terminated", self._on_web_process_terminated)
+        wv.connect("permission-request", self._on_permission_request)
         wv.connect("mouse-target-changed", self._on_mouse_target_changed)
         wv.connect("context-menu", self._on_webview_context_menu)
         wv.connect("create", self._on_create_popup)
+        wv.connect("ready-to-show", self._on_ready_to_show)
         wv.connect("close", lambda _v: self.window.close_tab(self))
 
         self.webview = wv
@@ -642,10 +664,85 @@ class BrowserTab:
         menu.append(make_stock(WebKit2.ContextMenuAction.INSPECT_ELEMENT, "Kiểm tra phần tử (Inspect)"))
         return False
 
-    def _on_create_popup(self, _wv: WebKit2.WebView, nav_action: WebKit2.NavigationAction):
+    def _on_ready_to_show(self, _wv: WebKit2.WebView) -> None:
+        if self in self.window.tabs:
+            self.window.select_tab(self)
+
+    def _on_permission_request(self, _wv: WebKit2.WebView, request) -> bool:
+        # Từ chối sạch popup thông báo spam (tránh trang web treo chờ promise), vẫn cho phép toàn màn hình/media bình thường
+        if hasattr(WebKit2, "NotificationPermissionRequest") and isinstance(request, WebKit2.NotificationPermissionRequest):
+            request.deny()
+            return True
+        return False
+
+    def _on_responsiveness_changed(self, wv: WebKit2.WebView, _pspec) -> None:
+        try:
+            responsive = wv.get_is_web_process_responsive()
+        except Exception:
+            return
+        if not responsive and self.window.current_tab() is self:
+            self.window.show_floating_hint("Trang đang phản hồi chậm — nhấn F5 hoặc tải lại nếu bị đơ.", 4200)
+
+    def _on_load_failed(self, _wv: WebKit2.WebView, _event, failing_uri: str, error) -> bool:
+        # Bỏ qua lỗi hủy tải do chuyển trang nhanh hoặc chính sách tải về
+        msg = str(error or "")
+        if "cancelled" in msg.lower() or "frame load interrupted" in msg.lower():
+            return False
+        self.is_loading = False
+        self.progress = 0.0
+        self.window.sync_toolbar(self)
+        return False
+
+    def _on_web_process_terminated(self, _wv: WebKit2.WebView, reason) -> None:
+        """Tự động khôi phục khi WebKitWebProcess bị dừng hoặc tràn bộ nhớ — không để tab đơ trắng vĩnh viễn."""
+        now = time.monotonic()
+        self._crash_times = [t for t in self._crash_times if now - t < 15.0]
+        self._crash_times.append(now)
+        self.is_loading = False
+        self.progress = 0.0
+
+        if len(self._crash_times) == 1 and not is_internal_url(self.url) and self.url:
+            if self.window.current_tab() is self:
+                self.window.show_floating_hint("Tiến trình trang web vừa khởi động lại — đang tự tải lại…", 3000)
+
+            def _auto_reload() -> bool:
+                if self in self.window.tabs and self.webview is not None and not self.hibernated:
+                    self.webview.reload()
+                return False
+
+            GLib.timeout_add(200, _auto_reload)
+            return
+
+        # Nếu trang tiếp tục gặp sự cố -> hiển thị trang khôi phục gọn gàng kèm nút Tải lại
+        if self.webview is not None:
+            safe_url = html_lib.escape(self.url or "", quote=True)
+            reason_txt = "vượt ngưỡng bộ nhớ" if "MEMORY" in str(reason).upper() else "gặp lỗi tiến trình dựng trang"
+            dark = bool(self.window.config.get("dark_mode", True))
+            bg = "#13161c" if dark else "#f6faf8"
+            card = "#1e222b" if dark else "#ffffff"
+            fg = "#f8fafc" if dark else "#0f172a"
+            muted = "#94a3b8" if dark else "#475569"
+            err_html = f"""<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Trang vừa tạm dừng — Pod</title>
+<style>body{{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:{bg};color:{fg};font-family:system-ui,sans-serif;padding:24px}}
+.box{{max-width:460px;background:{card};border-radius:16px;padding:28px;border:1px solid rgba(148,163,184,.25);text-align:center}}
+h2{{margin:0 0 10px;font-size:19px}}p{{margin:0 0 18px;color:{muted};font-size:14px;line-height:1.55}}
+a.btn{{display:inline-block;padding:10px 20px;border-radius:999px;background:#059669;color:#fff;text-decoration:none;font-weight:600;font-size:14px}}</style></head>
+<body><div class="box"><h2>Trang web tạm thời bị dừng</h2>
+<p>Tab này vừa {reason_txt}. Bạn có thể bấm nút bên dưới để mở lại ngay.</p>
+<a class="btn" href="{safe_url}">Tải lại trang</a></div></body></html>"""
+            self.webview.load_html(err_html, self.url or "pod://newtab")
+
+    def _on_create_popup(self, wv: WebKit2.WebView, nav_action: WebKit2.NavigationAction):
         req = nav_action.get_request()
-        target_uri = req.get_uri() if req else "pod://newtab"
-        new_tab = self.window.open_tab(target_uri or "pod://newtab", switch=True)
+        target_uri = (req.get_uri() if req else "") or ""
+        # Chuẩn WebKit2GTK: dùng related_view và auto_load=False để WebKit tự điều hướng popup, tránh treo/đơ trang!
+        new_tab = self.window.open_tab(
+            target_uri or "pod://newtab",
+            title=display_host(target_uri) if target_uri else "Đang mở…",
+            switch=True,
+            related_view=wv,
+            auto_load=False,
+        )
         return new_tab.webview
 
 
@@ -743,23 +840,20 @@ class FoneWindow(Gtk.ApplicationWindow):
                 base_data_directory=str(data_dir() / "webkit-data"),
                 base_cache_directory=str(cache_dir() / "webkit-cache"),
             )
-            # Ngưỡng dọn RAM thích ứng theo tổng RAM hệ thống: máy >=16 GB có trần tới 2048 MB
-            # để tuyệt đối không kích hoạt GC làm khựng JS/Canvas/YouTube trên tab đang mở!
+            # Chỉ đặt MemoryPressureSettings nhẹ cho máy ít RAM (< 8 GB);
+            # máy >= 8 GB đã có tính năng tự ngủ đông tab nền (0 MB WebView) nên không siết GC trên tab đang xem video/web nặng
             if self.config.get("eco_ram_mode", True) and hasattr(WebKit2, "MemoryPressureSettings"):
                 try:
                     total_mb = _system_total_ram_mb()
-                    if total_mb <= 12288:
-                        limit_mb = max(768, min(1536, total_mb // 6))
-                    else:
-                        limit_mb = 2048
-                    mps = WebKit2.MemoryPressureSettings.new()
-                    mps.set_memory_limit(limit_mb)
-                    mps.set_poll_interval(45.0)
-                    # Phải đặt strict_threshold trước conservative_threshold để thỏa mãn conservative < strict
-                    mps.set_strict_threshold(0.92)
-                    mps.set_conservative_threshold(0.80)
-                    mps.set_kill_threshold(0.0)
-                    mgr.set_memory_pressure_settings(mps)
+                    if total_mb < 8192:
+                        limit_mb = max(1024, total_mb // 3)
+                        mps = WebKit2.MemoryPressureSettings.new()
+                        mps.set_memory_limit(limit_mb)
+                        mps.set_poll_interval(60.0)
+                        mps.set_strict_threshold(0.95)
+                        mps.set_conservative_threshold(0.85)
+                        mps.set_kill_threshold(0.0)
+                        mgr.set_memory_pressure_settings(mps)
                 except Exception:
                     pass
 
@@ -1294,12 +1388,16 @@ class FoneWindow(Gtk.ApplicationWindow):
         title: str = "",
         switch: bool = True,
         hibernated: bool = False,
+        related_view: Optional[WebKit2.WebView] = None,
+        auto_load: bool = True,
     ) -> BrowserTab:
         tab = BrowserTab(
             self,
             url=url,
             title=title or display_host(url),
             hibernated=hibernated,
+            related_view=related_view,
+            auto_load=auto_load,
         )
         self.tabs.append(tab)
         self.stack.add_named(tab.container, tab.tab_id)
@@ -2894,6 +2992,26 @@ class FoneWindow(Gtk.ApplicationWindow):
                 if t.url
             ]
             self.storage.save_session(session_data)
+
+        # Chủ động dừng và hủy mọi WebView trước khi đóng cửa sổ để giải phóng sạch tiến trình WebKit & DMABuf
+        for tab in list(self.tabs):
+            if tab.webview is not None:
+                try:
+                    tab.webview.stop_loading()
+                    if tab.webview.get_parent() is tab.container:
+                        tab.container.remove(tab.webview)
+                    tab.webview.destroy()
+                except Exception:
+                    pass
+                tab.webview = None
+
+        # Nếu là cửa sổ cuối cùng -> yêu cầu Gtk.Application thoát gọn ngay + watchdog dự phòng tránh zombie 100% CPU
+        remaining = [w for w in self.app_ref.get_windows() if w is not self]
+        if not remaining:
+            GLib.idle_add(self.app_ref.quit)
+            watchdog = threading.Timer(2.5, lambda: os._exit(0))
+            watchdog.daemon = True
+            watchdog.start()
         return False
 
 
@@ -2941,8 +3059,15 @@ class FoneApplication(Gtk.Application):
         return win
 
     def do_shutdown(self) -> None:
-        self.storage.close()
+        try:
+            self.storage.close()
+        except Exception:
+            pass
         Gtk.Application.do_shutdown(self)
+        # Bộ giám sát thoát an toàn (1.2s): chặn triệt để lỗi treo EGL/DMABuf atexit của WebKitGTK 2.52 gây zombie 100% CPU
+        watchdog = threading.Timer(1.2, lambda: os._exit(0))
+        watchdog.daemon = True
+        watchdog.start()
 
 
 def main(argv: Optional[List[str]] = None) -> int:

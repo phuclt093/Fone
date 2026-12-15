@@ -12,8 +12,9 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from fone_browser.adblock import build_content_blocker_json, build_content_blocker_rules
+from fone_browser.adblock import BLOCKED_DOMAINS, build_content_blocker_json, build_content_blocker_rules
 from fone_browser.config import DEFAULT_CONFIG, load_config, save_config
+from fone_browser.media_tune import build_gst_feature_rank
 from fone_browser.ram_monitor import measure_browser_memory
 from fone_browser.settings_page import render_settings_html
 from fone_browser.start_page import render_newtab_html
@@ -117,6 +118,26 @@ class TestAdBlockAndRamAndStartPage(unittest.TestCase):
         for r in parsed:
             self.assertIn("trigger", r)
             self.assertIn("action", r)
+        # Không được chặn nhầm CDN chính của các báo/web Việt Nam
+        self.assertNotIn("mediacdn.vn", BLOCKED_DOMAINS)
+
+    def test_media_tune_prioritizes_vaapi_and_blocks_slow_cpu_av1(self) -> None:
+        # Intel UHD 630 (có vavp9dec/vah264dec/vah265dec + libaom av1dec, không có vaav1dec hay dav1ddec)
+        rank = build_gst_feature_rank({"vavp9dec", "vah264dec", "vah265dec", "av1dec", "msdkav1dec"})
+        self.assertIn("vavp9dec:MAX", rank)
+        self.assertIn("vah264dec:MAX", rank)
+        self.assertIn("av1dec:NONE", rank)
+        self.assertIn("msdkav1dec:NONE", rank)
+
+        # GPU đời mới có phần cứng vaav1dec -> KHÔNG chặn av1 và ưu tiên vaav1dec:MAX
+        rank_hw_av1 = build_gst_feature_rank({"vavp9dec", "vah264dec", "vaav1dec", "av1dec"})
+        self.assertIn("vaav1dec:MAX", rank_hw_av1)
+        self.assertNotIn("av1dec:NONE", rank_hw_av1)
+
+        # Giữ nguyên cấu hình tay người dùng truyền qua biến môi trường
+        rank_user = build_gst_feature_rank({"vavp9dec", "av1dec"}, existing_rank="av1dec:PRIMARY")
+        self.assertTrue(rank_user.startswith("av1dec:PRIMARY"))
+        self.assertNotIn("av1dec:NONE", rank_user)
 
     def test_ram_monitor(self) -> None:
         snap = measure_browser_memory()

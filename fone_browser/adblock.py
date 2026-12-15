@@ -58,8 +58,8 @@ BLOCKED_DOMAINS: List[str] = [
     "smartadserver.com",
     "zedo.com",
     # Mạng quảng cáo phổ biến trên báo/web Việt Nam
+    # Lưu ý: KHÔNG chặn mediacdn.vn vì đây là CDN ảnh/JS chính của nhiều báo & trang Việt
     "admicro.vn",
-    "mediacdn.vn",
     "eclick.vn",
     "ants.vn",
     "novanet.vn",
@@ -144,4 +144,4 @@ def build_content_blocker_json() -> bytes:
     return json.dumps(build_content_blocker_rules(), separators=(",", ":")).encode("utf-8")
 
 
-FILTER_IDENTIFIER = "fone-adblock-v1"
+FILTER_IDENTIFIER = "fone-adblock-v2"

@@ -1,21 +1,21 @@
 {
-  "version": "0.1.15",
-  "tag_name": "v0.1.15",
-  "html_url": "https://github.com/phuclt093/Fone/releases/tag/v0.1.15",
-  "notes": "Đồng bộ hoàn toàn tên bộ cài & tệp thực thi sang Pod: Pod-Setup-0.1.15.exe (Pod.exe), Pod-Portable-0.1.15-win64.zip và pod_0.1.15_amd64.deb (tự thay thế mượt gói fone cũ).",
-  "published_at": "2026-12-15T04:50:00Z",
+  "version": "0.1.16",
+  "tag_name": "v0.1.16",
+  "html_url": "https://github.com/phuclt093/Fone/releases/tag/v0.1.16",
+  "notes": "Khắc phục triệt để video 4K/YouTube khựng giật (tự ưu tiên giải mã phần cứng GPU VA-API VP9/H.264 và tắt software libaom AV1 chậm), sửa lỗi đơ web khi mở popup/target=_blank, thêm tự khôi phục khi tab quá tải, gỡ chặn nhầm mediacdn.vn và chặn hoàn toàn lỗi tiến trình ma 100% CPU khi đóng trình duyệt.",
+  "published_at": "2026-12-15T07:04:00Z",
   "assets": [
     {
-      "name": "Pod-Setup-0.1.15.exe",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.15/Pod-Setup-0.1.15.exe"
+      "name": "Pod-Setup-0.1.16.exe",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.16/Pod-Setup-0.1.16.exe"
     },
     {
-      "name": "Pod-Portable-0.1.15-win64.zip",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.15/Pod-Portable-0.1.15-win64.zip"
+      "name": "Pod-Portable-0.1.16-win64.zip",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.16/Pod-Portable-0.1.16-win64.zip"
     },
     {
-      "name": "pod_0.1.15_amd64.deb",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.15/pod_0.1.15_amd64.deb"
+      "name": "pod_0.1.16_amd64.deb",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.1.16/pod_0.1.16_amd64.deb"
     }
   ]
 }
