@@ -31,15 +31,19 @@ namespace FoneBrowser
 
         public static bool IsInternalUrl(string url)
         {
-            return (url ?? "").Trim().StartsWith("fone://", StringComparison.OrdinalIgnoreCase);
+            string trimmed = (url ?? "").Trim();
+            return trimmed.StartsWith("pod://", StringComparison.OrdinalIgnoreCase) ||
+                   trimmed.StartsWith("fone://", StringComparison.OrdinalIgnoreCase);
         }
 
         public static string NormalizeInput(string raw, string searchEngine = "google")
         {
             string text = (raw ?? "").Trim();
-            if (string.IsNullOrEmpty(text)) return "fone://newtab";
-            if (text.StartsWith("fone://", StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrEmpty(text)) return "pod://newtab";
+            if (text.StartsWith("pod://", StringComparison.OrdinalIgnoreCase))
                 return text.ToLowerInvariant();
+            if (text.StartsWith("fone://", StringComparison.OrdinalIgnoreCase))
+                return "pod://" + text.Substring("fone://".Length).ToLowerInvariant();
 
             if (SchemeRe.IsMatch(text))
             {
@@ -64,8 +68,8 @@ namespace FoneBrowser
         public static string DisplayHost(string url)
         {
             string low = (url ?? "").Trim().ToLowerInvariant();
-            if (low == "fone://settings") return "Cài đặt";
-            if (string.IsNullOrEmpty(low) || low.StartsWith("fone://")) return "Tab mới";
+            if (low == "pod://settings" || low == "fone://settings") return "Cài đặt";
+            if (string.IsNullOrEmpty(low) || low.StartsWith("pod://") || low.StartsWith("fone://")) return "Tab mới";
             if (Uri.TryCreate(url, UriKind.Absolute, out var u) && !string.IsNullOrEmpty(u.Host))
             {
                 string h = u.Host.ToLowerInvariant();

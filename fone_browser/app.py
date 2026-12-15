@@ -107,7 +107,7 @@ class BrowserTab:
     def __init__(
         self,
         window: "FoneWindow",
-        url: str = "fone://newtab",
+        url: str = "pod://newtab",
         title: str = "Tab mới",
         hibernated: bool = False,
         lite_mode: bool = False,
@@ -115,7 +115,7 @@ class BrowserTab:
         BrowserTab._seq += 1
         self.tab_id = f"tab-{BrowserTab._seq}"
         self.window = window
-        self.url = url or "fone://newtab"
+        self.url = url or "pod://newtab"
         self.title = title or display_host(self.url)
         self.hibernated = hibernated
         self.lite_mode = lite_mode
@@ -306,7 +306,7 @@ class BrowserTab:
         return wv
 
     def _on_settings_message(self, _ucm, js_result) -> None:
-        if (self.url or "").strip().lower() != "fone://settings":
+        if (self.url or "").strip().lower() not in ("pod://settings", "fone://settings"):
             return
         try:
             val = js_result.get_js_value()
@@ -319,7 +319,7 @@ class BrowserTab:
 
     def _set_default_favicon(self) -> None:
         low = (self.url or "").strip().lower()
-        if low == "fone://settings":
+        if low in ("pod://settings", "fone://settings"):
             self.favicon_img.set_from_icon_name("preferences-system-symbolic", Gtk.IconSize.MENU)
         elif is_internal_url(low) and self.window.fone_mini_pixbuf is not None:
             self.favicon_img.set_from_pixbuf(self.window.fone_mini_pixbuf)
@@ -387,7 +387,7 @@ class BrowserTab:
         # Luôn bật GPU compositing để cuộn trang, gõ chữ và video 60fps mượt mà, nhạy thao tác
         if hasattr(s, "set_hardware_acceleration_policy"):
             s.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.ALWAYS)
-        s.set_user_agent_with_application_details("Fone", __version__)
+        s.set_user_agent_with_application_details("Pod", __version__)
 
     def apply_runtime_settings(self) -> None:
         if self.webview is None:
@@ -435,23 +435,23 @@ class BrowserTab:
         self.update_tab_label()
 
     def load_url(self, raw_url: str) -> None:
-        self.url = raw_url or "fone://newtab"
+        self.url = raw_url or "pod://newtab"
         self.last_active_at = time.monotonic()
         if self.hibernated or self.webview is None:
             self._create_webview()
         assert self.webview is not None
         if is_internal_url(self.url):
             low = self.url.strip().lower()
-            if low == "fone://settings":
-                self.url = "fone://settings"
+            if low in ("pod://settings", "fone://settings"):
+                self.url = "pod://settings"
                 self.title = "Cài đặt"
                 self._set_default_favicon()
-                self.webview.load_html(self.window.build_settings_html(), "fone://settings")
+                self.webview.load_html(self.window.build_settings_html(), "pod://settings")
             else:
-                self.url = "fone://newtab"
+                self.url = "pod://newtab"
                 self.title = "Tab mới"
                 self._set_default_favicon()
-                self.webview.load_html(self.window.build_newtab_html(), "fone://newtab")
+                self.webview.load_html(self.window.build_newtab_html(), "pod://newtab")
             self.update_tab_label()
             self.window.sync_toolbar(self)
             return
@@ -644,8 +644,8 @@ class BrowserTab:
 
     def _on_create_popup(self, _wv: WebKit2.WebView, nav_action: WebKit2.NavigationAction):
         req = nav_action.get_request()
-        target_uri = req.get_uri() if req else "fone://newtab"
-        new_tab = self.window.open_tab(target_uri or "fone://newtab", switch=True)
+        target_uri = req.get_uri() if req else "pod://newtab"
+        new_tab = self.window.open_tab(target_uri or "pod://newtab", switch=True)
         return new_tab.webview
 
 
@@ -658,7 +658,7 @@ class FoneWindow(Gtk.ApplicationWindow):
         initial_urls: Optional[List[str]] = None,
         is_private: bool = False,
     ) -> None:
-        super().__init__(application=app, title="Fone")
+        super().__init__(application=app, title="Pod")
         self.app_ref = app
         self.is_private = is_private
         self.config = app.config
@@ -726,9 +726,9 @@ class FoneWindow(Gtk.ApplicationWindow):
                         hibernated=(idx != active_idx),
                     )
             else:
-                self.open_tab(self.config.get("homepage", "fone://newtab"), switch=True)
+                self.open_tab(self.config.get("homepage", "pod://newtab"), switch=True)
         else:
-            self.open_tab("fone://newtab", switch=True)
+            self.open_tab("pod://newtab", switch=True)
 
         self._ram_timer_id = GLib.timeout_add(5000, self._tick_ram_monitor)
         self._hib_timer_id = GLib.timeout_add_seconds(30, self._tick_auto_hibernate)
@@ -848,7 +848,7 @@ class FoneWindow(Gtk.ApplicationWindow):
         self.btn_add_tab.set_valign(Gtk.Align.CENTER)
         self.btn_add_tab.get_style_context().add_class("fone-add-tab-btn")
         self.btn_add_tab.set_tooltip_text("Mở tab mới (Ctrl+T) · Thả liên kết vào đây để mở tab mới")
-        self.btn_add_tab.connect("clicked", lambda _b: (self.open_tab("fone://newtab", switch=True), self.url_entry.grab_focus()))
+        self.btn_add_tab.connect("clicked", lambda _b: (self.open_tab("pod://newtab", switch=True), self.url_entry.grab_focus()))
         self.btn_add_tab.drag_dest_set(Gtk.DestDefaults.ALL, _URL_DROP_TARGETS, Gdk.DragAction.COPY | Gdk.DragAction.LINK)
         self.btn_add_tab.connect("drag-data-received", self._on_newtab_drop_received)
         self.tabs_box.pack_start(self.btn_add_tab, False, False, 0)
@@ -866,7 +866,7 @@ class FoneWindow(Gtk.ApplicationWindow):
         self.btn_ram.set_valign(Gtk.Align.CENTER)
         self.btn_ram.set_no_show_all(True)
         self.btn_ram.get_style_context().add_class("fone-ram-chip")
-        self.btn_ram.set_tooltip_text("RAM thực tế của Fone · Bấm để ngủ đông ngay mọi tab nền (Ctrl+Shift+H)")
+        self.btn_ram.set_tooltip_text("RAM thực tế của Pod · Bấm để ngủ đông ngay mọi tab nền (Ctrl+Shift+H)")
         self.btn_ram.connect("clicked", lambda _b: self.hibernate_background_tabs(notify=True))
         header.pack_end(self.btn_ram)
 
@@ -910,7 +910,7 @@ class FoneWindow(Gtk.ApplicationWindow):
         self.btn_shield.set_can_focus(False)
         self.btn_shield.set_valign(Gtk.Align.CENTER)
         self.btn_shield.get_style_context().add_class("fone-omni-inline-btn")
-        self.btn_shield.set_tooltip_text("Bảo vệ & Tối ưu RAM Fone")
+        self.btn_shield.set_tooltip_text("Bảo vệ & Tối ưu RAM Pod")
         self.btn_shield.connect("clicked", self._show_shield_popover)
         self.omnibox_wrap.pack_start(self.btn_shield, False, False, 0)
 
@@ -982,7 +982,7 @@ class FoneWindow(Gtk.ApplicationWindow):
         tb.pack_start(self.omnibox_wrap, True, True, 8)
 
         self.btn_downloads = self._make_sym_btn("folder-download-symbolic", "Tệp đã tải", self._show_downloads_popover)
-        self.btn_menu = self._make_sym_btn("open-menu-symbolic", "Menu Fone", self._show_main_menu)
+        self.btn_menu = self._make_sym_btn("open-menu-symbolic", "Menu Pod", self._show_main_menu)
 
         tb.pack_start(self.btn_downloads, False, False, 0)
         tb.pack_start(self.btn_menu, False, False, 0)
@@ -1060,7 +1060,7 @@ class FoneWindow(Gtk.ApplicationWindow):
         )
         self.btn_rail_settings = self._make_rail_btn(
             "preferences-system-symbolic",
-            "Cài đặt Fone",
+            "Cài đặt Pod",
             lambda _b: self._open_settings_dialog(),
         )
 
@@ -1197,7 +1197,7 @@ class FoneWindow(Gtk.ApplicationWindow):
         key = event.keyval
 
         if ctrl and not shift and key in (Gdk.KEY_t, Gdk.KEY_T):
-            self.open_tab("fone://newtab", switch=True)
+            self.open_tab("pod://newtab", switch=True)
             self.url_entry.grab_focus()
             return True
         if ctrl and shift and key in (Gdk.KEY_t, Gdk.KEY_T):
@@ -1290,7 +1290,7 @@ class FoneWindow(Gtk.ApplicationWindow):
 
     def open_tab(
         self,
-        url: str = "fone://newtab",
+        url: str = "pod://newtab",
         title: str = "",
         switch: bool = True,
         hibernated: bool = False,
@@ -1344,7 +1344,7 @@ class FoneWindow(Gtk.ApplicationWindow):
 
         if not self.tabs:
             self._active_tab = None
-            self.open_tab("fone://newtab", switch=True)
+            self.open_tab("pod://newtab", switch=True)
         elif was_active:
             next_idx = min(idx, len(self.tabs) - 1)
             self.select_tab(self.tabs[next_idx])
@@ -1393,7 +1393,7 @@ class FoneWindow(Gtk.ApplicationWindow):
     def _navigate_current(self, raw: str) -> None:
         tab = self.current_tab()
         if not tab:
-            tab = self.open_tab("fone://newtab", switch=True)
+            tab = self.open_tab("pod://newtab", switch=True)
         url = normalize_input(raw, self.config.get("search_engine", "google"))
         tab.load_url(url)
 
@@ -1420,7 +1420,7 @@ class FoneWindow(Gtk.ApplicationWindow):
         if tab.is_loading:
             tab.webview.stop_loading()
         elif is_internal_url(tab.url):
-            tab.load_url("fone://newtab")
+            tab.load_url("pod://newtab")
         else:
             tab.webview.reload()
 
@@ -1429,7 +1429,7 @@ class FoneWindow(Gtk.ApplicationWindow):
             return
         if not self.url_entry.has_focus():
             low = (tab.url or "").strip().lower()
-            shown_url = "fone://settings" if low == "fone://settings" else ("" if is_internal_url(low) else tab.url)
+            shown_url = "pod://settings" if low in ("pod://settings", "fone://settings") else ("" if is_internal_url(low) else tab.url)
             if self._last_url_text != shown_url:
                 self._last_url_text = shown_url
                 self.url_entry.set_text(shown_url)
@@ -1497,9 +1497,9 @@ class FoneWindow(Gtk.ApplicationWindow):
         tab = self.current_tab()
         prefix = "[Ẩn danh] " if self.is_private else ""
         if tab and tab.title and not is_internal_url(tab.url):
-            self.set_title(f"{prefix}{tab.title} — Fone")
+            self.set_title(f"{prefix}{tab.title} — Pod")
         else:
-            self.set_title(f"{prefix}Fone")
+            self.set_title(f"{prefix}Pod")
 
     def build_newtab_html(self) -> str:
         hib = sum(1 for t in self.tabs if t.hibernated)
@@ -1543,7 +1543,7 @@ class FoneWindow(Gtk.ApplicationWindow):
         box.set_border_width(14)
         box.set_size_request(280, -1)
 
-        title = Gtk.Label(label="Trung tâm Tối ưu Fone")
+        title = Gtk.Label(label="Trung tâm Tối ưu Pod")
         title.set_xalign(0.0)
         title.get_style_context().add_class("fone-pop-title")
         box.pack_start(title, False, False, 0)
@@ -1611,7 +1611,7 @@ class FoneWindow(Gtk.ApplicationWindow):
             btn.connect("clicked", lambda _b: (pop.popdown(), cb()))
             box.pack_start(btn, False, False, 0)
 
-        add_item("Tab mới  (Ctrl+T)", lambda: (self.open_tab("fone://newtab", switch=True), self.url_entry.grab_focus()))
+        add_item("Tab mới  (Ctrl+T)", lambda: (self.open_tab("pod://newtab", switch=True), self.url_entry.grab_focus()))
         add_item("Cửa sổ Ẩn danh  (Ctrl+Shift+N)", lambda: self.app_ref.open_new_window(is_private=True))
         add_item("Mở lại tab vừa đóng  (Ctrl+Shift+T)", self.reopen_last_closed_tab)
         box.pack_start(Gtk.Separator(), False, False, 3)
@@ -1663,7 +1663,7 @@ class FoneWindow(Gtk.ApplicationWindow):
         add_item(dark_label, self._toggle_dark_mode)
         box.pack_start(Gtk.Separator(), False, False, 3)
         add_item("Công cụ nhà phát triển  (F12)", self._open_devtools)
-        add_item("Cài đặt Fone…", self._open_settings_dialog)
+        add_item("Cài đặt Pod…", self._open_settings_dialog)
         add_item(f"Kiểm tra cập nhật (v{__version__})", lambda: self._check_updates_interactive(self))
 
         pop.add(box)
@@ -2300,7 +2300,7 @@ class FoneWindow(Gtk.ApplicationWindow):
             self._trigger_ram_measure_async()
         for t in self.tabs:
             if is_internal_url(t.url) and not t.hibernated:
-                t.load_url("fone://newtab")
+                t.load_url("pod://newtab")
 
     def _toggle_lite_current(self) -> None:
         tab = self.current_tab()
@@ -2570,12 +2570,12 @@ class FoneWindow(Gtk.ApplicationWindow):
     # ---- Trang Cài đặt đầy đủ dạng Tab (fone://settings chuẩn Firefox about:preferences) ----
     def _open_settings_dialog(self) -> None:
         for t in self.tabs:
-            if (t.url or "").strip().lower() == "fone://settings":
+            if (t.url or "").strip().lower() in ("pod://settings", "fone://settings"):
                 self.select_tab(t)
                 if t.webview is not None:
-                    t.load_url("fone://settings")
+                    t.load_url("pod://settings")
                 return
-        self.open_tab("fone://settings", title="Cài đặt", switch=True)
+        self.open_tab("pod://settings", title="Cài đặt", switch=True)
 
     def handle_settings_message(self, payload: Dict, source_tab: BrowserTab) -> None:
         msg_type = payload.get("type")
@@ -2610,11 +2610,11 @@ class FoneWindow(Gtk.ApplicationWindow):
                 save_config(self.config)
                 return
             if key in ("search_engine", "homepage"):
-                self.config[key] = str(val or "").strip() or ("google" if key == "search_engine" else "fone://newtab")
+                self.config[key] = str(val or "").strip() or ("google" if key == "search_engine" else "pod://newtab")
                 save_config(self.config)
                 for t in self.tabs:
-                    if (t.url or "").strip().lower() == "fone://newtab" and not t.hibernated:
-                        t.load_url("fone://newtab")
+                    if (t.url or "").strip().lower() in ("pod://newtab", "fone://newtab") and not t.hibernated:
+                        t.load_url("pod://newtab")
                 return
         elif msg_type == "action":
             act = str(payload.get("action") or "")
@@ -2639,7 +2639,7 @@ class FoneWindow(Gtk.ApplicationWindow):
 
     def _create_update_progress_dialog(self, parent: Gtk.Window, title: str, subtitle: str) -> Dict:
         dlg = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
-        dlg.set_title("Cập nhật Fone")
+        dlg.set_title("Cập nhật Pod")
         dlg.set_transient_for(parent)
         dlg.set_modal(True)
         dlg.set_resizable(False)
@@ -2734,7 +2734,7 @@ class FoneWindow(Gtk.ApplicationWindow):
     def _check_updates_interactive(self, parent: Gtk.Window) -> None:
         loading = self._create_update_progress_dialog(
             parent,
-            "Đang kiểm tra cập nhật Fone…",
+            "Đang kiểm tra cập nhật Pod…",
             "Đang kết nối tới máy chủ phát hành, vui lòng chờ giây lát.",
         )
 
@@ -2755,7 +2755,7 @@ class FoneWindow(Gtk.ApplicationWindow):
                 flags=Gtk.DialogFlags.MODAL,
                 message_type=Gtk.MessageType.INFO,
                 buttons=Gtk.ButtonsType.OK,
-                text="Không kiểm tra được cập nhật Fone",
+                text="Không kiểm tra được cập nhật Pod",
             )
             md.format_secondary_text(f"{err or 'Lỗi mạng'}\nBạn có thể kiểm tra tại: {DOWNLOAD_PAGE}")
             md.run()
@@ -2768,7 +2768,7 @@ class FoneWindow(Gtk.ApplicationWindow):
                 flags=Gtk.DialogFlags.MODAL,
                 message_type=Gtk.MessageType.INFO,
                 buttons=Gtk.ButtonsType.OK,
-                text=f"Fone đã là bản mới nhất (v{info['current_version']})",
+                text=f"Pod đã là bản mới nhất (v{info['current_version']})",
             )
             md.format_secondary_text("Chưa có phiên bản mới hơn.")
             md.run()
@@ -2780,7 +2780,7 @@ class FoneWindow(Gtk.ApplicationWindow):
             flags=Gtk.DialogFlags.MODAL,
             message_type=Gtk.MessageType.QUESTION,
             buttons=Gtk.ButtonsType.YES_NO,
-            text=f"Đã có Fone v{info['latest_version']}!",
+            text=f"Đã có Pod v{info['latest_version']}!",
         )
         md.format_secondary_text(
             f"Phiên bản hiện tại: v{info['current_version']}.\nBạn có muốn tải và cài đặt tự động ngay bây giờ không?"
@@ -2792,7 +2792,7 @@ class FoneWindow(Gtk.ApplicationWindow):
             if asset:
                 prog = self._create_update_progress_dialog(
                     parent,
-                    f"Đang tải Fone v{info['latest_version']}…",
+                    f"Đang tải Pod v{info['latest_version']}…",
                     f"Tệp: {asset['name']}",
                 )
 
@@ -2804,7 +2804,7 @@ class FoneWindow(Gtk.ApplicationWindow):
                         GLib.idle_add(
                             self._update_progress_dialog,
                             prog,
-                            f"Đang tải Fone v{info['latest_version']}…",
+                            f"Đang tải Pod v{info['latest_version']}…",
                             f"{asset['name']} ({kb_r:.0f} / {kb_t:.0f} KB)",
                             frac,
                             f"{int(frac * 100)}%",
@@ -2813,7 +2813,7 @@ class FoneWindow(Gtk.ApplicationWindow):
                         GLib.idle_add(
                             self._update_progress_dialog,
                             prog,
-                            f"Đang tải Fone v{info['latest_version']}…",
+                            f"Đang tải Pod v{info['latest_version']}…",
                             f"Đã tải {received / 1024.0:.0f} KB…",
                             None,
                             "Đang tải…",
@@ -2825,7 +2825,7 @@ class FoneWindow(Gtk.ApplicationWindow):
                         GLib.idle_add(
                             self._update_progress_dialog,
                             prog,
-                            f"Đang cài đặt Fone v{info['latest_version']}…",
+                            f"Đang cài đặt Pod v{info['latest_version']}…",
                             "Đang cài đặt gói cập nhật & các thành phần hỗ trợ.\nVui lòng nhập mật khẩu quản trị nếu hệ thống yêu cầu.",
                             None,
                             "Đang cài đặt…",
@@ -2848,9 +2848,9 @@ class FoneWindow(Gtk.ApplicationWindow):
                 flags=Gtk.DialogFlags.MODAL,
                 message_type=Gtk.MessageType.INFO,
                 buttons=Gtk.ButtonsType.NONE,
-                text=f"Đã cập nhật Fone v{latest} thành công!",
+                text=f"Đã cập nhật Pod v{latest} thành công!",
             )
-            md.format_secondary_text("Khởi động lại Fone ngay để áp dụng phiên bản mới.")
+            md.format_secondary_text("Khởi động lại Pod ngay để áp dụng phiên bản mới.")
             md.add_button("Để sau", Gtk.ResponseType.CANCEL)
             md.add_button("Khởi động lại ngay", Gtk.ResponseType.ACCEPT)
             resp = md.run()
@@ -2868,7 +2868,7 @@ class FoneWindow(Gtk.ApplicationWindow):
                 flags=Gtk.DialogFlags.MODAL,
                 message_type=Gtk.MessageType.WARNING,
                 buttons=Gtk.ButtonsType.OK,
-                text="Cập nhật Fone",
+                text="Cập nhật Pod",
             )
             md.format_secondary_text(msg)
             md.run()

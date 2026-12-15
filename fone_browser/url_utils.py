@@ -21,10 +21,13 @@ def normalize_input(raw: str, search_engine: str = "google") -> str:
     """Chuyển chuỗi nhập từ thanh địa chỉ thành URL hợp lệ hoặc URL tìm kiếm."""
     text = (raw or "").strip()
     if not text:
-        return "fone://newtab"
+        return "pod://newtab"
 
-    if text.lower().startswith("fone://"):
-        return text.lower()
+    low_text = text.lower()
+    if low_text.startswith("pod://"):
+        return low_text
+    if low_text.startswith("fone://"):
+        return "pod://" + low_text[len("fone://"):]
 
     if _SCHEME_RE.match(text):
         lower = text.lower()
@@ -44,9 +47,9 @@ def normalize_input(raw: str, search_engine: str = "google") -> str:
 def display_host(url: str) -> str:
     """Rút gọn tên miền hiển thị cho nhãn tab hoặc thanh gợi ý."""
     low = (url or "").strip().lower()
-    if low == "fone://settings":
+    if low in ("pod://settings", "fone://settings"):
         return "Cài đặt"
-    if not low or low.startswith("fone://"):
+    if not low or low.startswith(("pod://", "fone://")):
         return "Tab mới"
     try:
         parsed = urlparse(url)
@@ -59,7 +62,7 @@ def display_host(url: str) -> str:
 
 
 def is_internal_url(url: str) -> bool:
-    return (url or "").strip().lower().startswith("fone://")
+    return (url or "").strip().lower().startswith(("pod://", "fone://"))
 
 
 def parse_dropped_url_payload(

@@ -173,20 +173,35 @@ namespace FoneBrowser
             using (var g = Graphics.FromImage(bmp))
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
-                using (var bgPath = RoundedRect(new RectangleF(0.5f, 0.5f, size - 1f, size - 1f), size * 0.24f))
-                using (var bgBrush = new LinearGradientBrush(new Rectangle(0, 0, size, size), Color.FromArgb(28, 32, 46), Color.FromArgb(9, 10, 15), 45f))
-                {
-                    g.FillPath(bgBrush, bgPath);
-                }
-
                 float s = size / 128f;
-                using (var topBrush = new LinearGradientBrush(new PointF(34 * s, 31 * s), new PointF(98 * s, 48 * s), Color.FromArgb(255, 59, 92), Color.FromArgb(255, 190, 85)))
-                using (var stemBrush = new SolidBrush(Color.FromArgb(241, 245, 249)))
-                using (var midBrush = new LinearGradientBrush(new PointF(53 * s, 56 * s), new PointF(84 * s, 71 * s), Color.FromArgb(255, 94, 58), Color.FromArgb(255, 159, 67)))
+                // Cosmic planet core
+                using (var globeBrush = new LinearGradientBrush(new RectangleF(20 * s, 20 * s, 90 * s, 90 * s), Color.FromArgb(56, 189, 248), Color.FromArgb(30, 27, 75), 55f))
                 {
-                    g.FillPolygon(topBrush, new[] { new PointF(34 * s, 31 * s), new PointF(98 * s, 31 * s), new PointF(86 * s, 48 * s), new PointF(48 * s, 48 * s) });
-                    g.FillPolygon(stemBrush, new[] { new PointF(34 * s, 31 * s), new PointF(48 * s, 48 * s), new PointF(48 * s, 97 * s), new PointF(34 * s, 86 * s) });
-                    g.FillPolygon(midBrush, new[] { new PointF(53 * s, 56 * s), new PointF(84 * s, 56 * s), new PointF(74 * s, 71 * s), new PointF(53 * s, 71 * s) });
+                    g.FillEllipse(globeBrush, 24 * s, 25 * s, 82 * s, 82 * s);
+                }
+                // Mascot flame crescent around globe
+                using (var pen = new Pen(Color.FromArgb(244, 63, 94), Math.Max(2.2f, 22 * s)) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                {
+                    g.DrawArc(pen, 16 * s, 18 * s, 96 * s, 96 * s, 16, 205);
+                }
+                // Stylized fox head & ears
+                using (var headBrush = new LinearGradientBrush(new PointF(20 * s, 14 * s), new PointF(84 * s, 56 * s), Color.FromArgb(253, 224, 71), Color.FromArgb(244, 63, 94)))
+                {
+                    g.FillPolygon(headBrush, new[]
+                    {
+                        new PointF(30 * s, 14 * s),
+                        new PointF(46 * s, 26 * s),
+                        new PointF(60 * s, 12 * s),
+                        new PointF(68 * s, 30 * s),
+                        new PointF(86 * s, 43 * s),
+                        new PointF(60 * s, 52 * s),
+                        new PointF(32 * s, 68 * s),
+                        new PointF(20 * s, 46 * s),
+                    });
+                }
+                using (var eyeBrush = new SolidBrush(Color.FromArgb(56, 189, 248)))
+                {
+                    g.FillEllipse(eyeBrush, 50 * s, 34 * s, 11 * s, 7 * s);
                 }
             }
             return bmp;

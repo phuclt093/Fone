@@ -1,4 +1,4 @@
-"""Trình kiểm tra & tự cập nhật 1 chạm cho Fone Browser trên Linux (0 phụ thuộc ngoài).
+"""Trình kiểm tra & tự cập nhật 1 chạm cho Pod Browser trên Linux (0 phụ thuộc ngoài).
 Kiểm tra GitHub Releases (phuclt093/Fone), tự động dự phòng sang https://fone-browser.pages.dev/update.json."""
 
 from __future__ import annotations
@@ -17,9 +17,9 @@ from . import __version__
 
 DEFAULT_REPO = os.environ.get("FONE_UPDATE_REPO", "phuclt093/Fone")
 FALLBACK_MANIFEST_URL = os.environ.get(
-    "FONE_UPDATE_MANIFEST_URL", "https://fone-browser.pages.dev/update.json"
+    "FONE_UPDATE_MANIFEST_URL", "https://pod-browser.pages.dev/update.json"
 )
-DOWNLOAD_PAGE = "https://fone-browser.pages.dev/download.html"
+DOWNLOAD_PAGE = "https://pod-browser.pages.dev/download.html"
 
 
 def normalize_version(raw: str) -> Tuple[int, int, int]:
@@ -157,7 +157,7 @@ def install_deb(deb_path: Path) -> Tuple[bool, str]:
             timeout=300,
         )
         if proc.returncode == 0:
-            return True, "Đã cập nhật Fone thành công! Hãy mở lại Fone để dùng bản mới."
+            return True, "Đã cập nhật Pod thành công! Hãy mở lại Pod để dùng bản mới."
         # Chỉ mã 126 mới là người dùng bấm Hủy mật khẩu; mã 127 (không có auth agent) → fallback xdg-open
         if proc.returncode == 126:
             return False, "Bạn đã hủy xác thực cài đặt."

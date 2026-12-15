@@ -1,4 +1,4 @@
-"""Trang Cài đặt đầy đủ dạng Tab (fone://settings) theo bố cục chuẩn Firefox about:preferences."""
+"""Trang Cài đặt đầy đủ dạng Tab (pod://settings) theo bố cục chuẩn Firefox about:preferences."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ def render_settings_html(
     state_json = json.dumps(
         {
             "search_engine": str(config.get("search_engine", "google")),
-            "homepage": str(config.get("homepage", "fone://newtab")),
+            "homepage": str(config.get("homepage", "pod://newtab")),
             "download_dir": str(config.get("download_dir", "")),
             "hibernate_minutes": int(config.get("hibernate_minutes", 5)),
             "adblock_enabled": bool(config.get("adblock_enabled", True)),
@@ -75,7 +75,7 @@ def render_settings_html(
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Cài đặt — Fone</title>
+<title>Cài đặt — Pod</title>
 <style>
   :root {{
     color-scheme: {scheme};
@@ -387,9 +387,9 @@ def render_settings_html(
 <div class="layout">
   <aside class="nav">
     <div class="brand">
-      <div class="brand-badge">F</div>
+      <div class="brand-badge">P</div>
       <div>
-        <div class="brand-title">Cài đặt Fone</div>
+        <div class="brand-title">Cài đặt Pod</div>
         <div class="brand-ver">Phiên bản v{ver_esc}</div>
       </div>
     </div>
@@ -409,7 +409,7 @@ def render_settings_html(
       <span class="nav-ico">⌨</span><span>Phím tắt &amp; Cập nhật</span>
     </button>
     <div class="nav-footer">
-      Fone Browser · Nhân WebKit2GTK<br />Thay đổi được lưu tự động
+      Pod Browser · Nhân WebKit2GTK<br />Thay đổi được lưu tự động
     </div>
   </aside>
 
@@ -483,9 +483,9 @@ def render_settings_html(
         <div class="row">
           <div class="row-info">
             <div class="row-title">Trang chủ khi mở trình duyệt mới</div>
-            <div class="row-desc">Mặc định là <code>fone://newtab</code> siêu nhẹ, hoặc nhập URL bất kỳ.</div>
+            <div class="row-desc">Mặc định là <code>pod://newtab</code> siêu nhẹ, hoặc nhập URL bất kỳ.</div>
           </div>
-          <input class="text-input" type="text" data-key="homepage" placeholder="fone://newtab" />
+          <input class="text-input" type="text" data-key="homepage" placeholder="pod://newtab" />
         </div>
       </div>
     </section>
@@ -577,11 +577,11 @@ def render_settings_html(
 
     <!-- 5. PHÍM TẮT & CẬP NHẬT -->
     <section id="sec-about" class="section" data-title="Phím tắt &amp; Cập nhật">
-      <div class="group-title">Cập nhật Fone Browser</div>
+      <div class="group-title">Cập nhật Pod Browser</div>
       <div class="card">
         <div class="row">
           <div class="row-info">
-            <div class="row-title">Fone Browser phiên bản v{ver_esc}</div>
+            <div class="row-title">Pod Browser phiên bản v{ver_esc}</div>
             <div class="row-desc">Trình duyệt nguồn mở siêu nhẹ dùng nhân WebKit2GTK, tự cập nhật 1 chạm từ GitHub Releases.</div>
           </div>
           <button class="btn btn-primary" onclick="sendAction('check_updates')">Kiểm tra cập nhật…</button>
@@ -657,7 +657,7 @@ document.querySelectorAll("[data-key]").forEach((el) => {{
   }} else {{
     el.value = String(STATE[k]);
     el.addEventListener("change", () => {{
-      postNative({{ type: "set", key: k, value: el.value.trim() || "fone://newtab" }});
+      postNative({{ type: "set", key: k, value: el.value.trim() || "pod://newtab" }});
       showToast("Đã lưu cài đặt");
     }});
   }}

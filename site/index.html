@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Fone — Trình duyệt web siêu nhẹ, tối ưu RAM &amp; tốc độ</title>
+  <title>Pod — Trình duyệt web siêu nhẹ, tối ưu RAM &amp; tốc độ</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="stylesheet" href="site-pages.css" />
 </head>
@@ -12,14 +12,14 @@
     <a href="https://offitpod.pages.dev">OffitPod</a>
     <a href="https://snappod.pages.dev">SnapPod</a>
     <a href="https://keypod.pages.dev">KeyPod</a>
-    <a class="on" href="index.html">Fone</a>
+    <a class="on" href="index.html">Pod</a>
     <a href="https://convertpod.pages.dev">ConvertPod</a>
   </nav>
 
   <header class="top">
     <a class="brand" href="index.html">
-      <img src="icon.svg" alt="" width="28" height="28" />
-      <span>Fone</span>
+      <img src="icon.svg" alt="Pod" width="32" height="32" />
+      <span>Pod</span>
     </a>
     <nav class="nav">
       <a href="#tinh-nang" class="hide-sm">Tính năng</a>
@@ -34,7 +34,7 @@
       <div>
         <p class="kicker"><span class="kicker-dot"></span>Siêu nhẹ · Tự ngủ đông tab · Chặn quảng cáo gốc</p>
         <h1>Trình duyệt lướt web siêu nhẹ, mở nhiều tab không giật máy</h1>
-        <p class="sub">Fone chạy trực tiếp trên nhân web có sẵn của hệ điều hành (WebView2 trên Windows, WebKitGTK trên Linux) — không cồng kềnh, tự ngủ đông tab nền để giải phóng RAM và chặn quảng cáo ngay tầng mạng.</p>
+        <p class="sub">Pod chạy trực tiếp trên nhân web có sẵn của hệ điều hành (WebView2 trên Windows, WebKitGTK trên Linux) — không cồng kềnh, tự ngủ đông tab nền để giải phóng RAM và chặn quảng cáo ngay tầng mạng.</p>
         <div class="row">
           <a class="btn js-dl" href="download.html">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -42,7 +42,7 @@
               <polyline points="7 10 12 15 17 10" />
               <line x1="12" y1="15" x2="12" y2="3" />
             </svg>
-            <span>Tải Fone</span>
+            <span>Tải Pod</span>
           </a>
           <a class="btn ghost" href="huong-dan.html">Xem hướng dẫn</a>
         </div>
@@ -62,7 +62,14 @@
         </div>
       </div>
 
-      <aside class="preview-stage" aria-label="Minh họa trình duyệt Fone">
+      <aside class="preview-stage" aria-label="Minh họa trình duyệt Pod">
+        <div class="pod-stage-brand">
+          <img src="icon.svg" alt="Linh vật Pod" width="38" height="38" />
+          <div>
+            <strong>Pod Browser</strong>
+            <span>Siêu nhẹ · Tự ngủ đông tab · Chặn quảng cáo</span>
+          </div>
+        </div>
         <div class="fone-demo-tabs" id="demoTabs">
           <button type="button" class="fone-dtab active" data-idx="0">Chipmunk Chart</button>
           <button type="button" class="fone-dtab" data-idx="1">YouTube</button>
@@ -83,12 +90,12 @@
             <div class="fone-ram-fill" id="demoRamFill" style="width: 24%;"></div>
           </div>
           <p style="margin: 8px 0 0; font-size: 12.5px; color: #9ba4b8;" id="demoNote">
-            Bấm <strong>💤 Dọn RAM</strong> hoặc đổi qua lại giữa các tab phía trên để xem Fone giải phóng bộ nhớ tức thì.
+            Bấm <strong>💤 Dọn RAM</strong> hoặc đổi qua lại giữa các tab phía trên để xem Pod giải phóng bộ nhớ tức thì.
           </p>
         </div>
         <div class="preview-foot">
           <span>Dọn RAM nhanh <kbd>Ctrl+Shift+H</kbd> · Tab mới <kbd>Ctrl+T</kbd></span>
-          <span class="preview-chip">v0.1.11</span>
+          <span class="preview-chip">v0.1.12</span>
         </div>
       </aside>
     </section>
@@ -140,7 +147,7 @@
             </svg>
           </div>
           <h3>Đo RAM trực tiếp</h3>
-          <p>Xem ngay tổng lượng RAM thực tế Fone đang dùng trên thanh công cụ — bấm thẳng vào đó để giải phóng bộ nhớ tức thì.</p>
+          <p>Xem ngay tổng lượng RAM thực tế Pod đang dùng trên thanh công cụ — bấm thẳng vào đó để giải phóng bộ nhớ tức thì.</p>
         </div>
 
         <div class="card hoverable">
@@ -170,14 +177,14 @@
     <section class="section" id="toi-uu">
       <div class="section-head">
         <h2>So sánh kiến trúc gọn nhẹ</h2>
-        <p class="sub">Fone mượn thẳng nhân render hiện đại sẵn có trong Windows &amp; Linux nên tương thích tốt các trang web lớn mà bộ cài vẫn siêu nhỏ.</p>
+        <p class="sub">Pod mượn thẳng nhân render hiện đại sẵn có trong Windows &amp; Linux nên tương thích tốt các trang web lớn mà bộ cài vẫn siêu nhỏ.</p>
       </div>
       <div class="card" style="overflow-x: auto;">
         <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
           <thead>
             <tr style="border-bottom: 2px solid var(--border); text-align: left;">
               <th style="padding: 10px 8px;">Tiêu chí</th>
-              <th style="padding: 10px 8px; color: var(--accent);">Fone Browser</th>
+              <th style="padding: 10px 8px; color: var(--accent);">Pod Browser</th>
               <th style="padding: 10px 8px; color: var(--muted);">Trình duyệt truyền thống</th>
             </tr>
           </thead>
@@ -210,7 +217,7 @@
     <div class="cta">
       <div>
         <h2>Trải nghiệm trình duyệt nhẹ tênh trên máy bạn</h2>
-        <p>Tải Fone v0.1.11 cho Windows (.exe) hoặc Linux (.deb) — hoàn toàn miễn phí, mã nguồn mở MIT.</p>
+        <p>Tải Pod v0.1.12 cho Windows (.exe) hoặc Linux (.deb) — hoàn toàn miễn phí, mã nguồn mở MIT.</p>
       </div>
       <div class="row">
         <a class="btn js-dl" href="download.html">Tải về ngay</a>
@@ -222,7 +229,7 @@
   <footer class="site">
     <div class="foot-inner">
       <div>
-        <div class="foot-title">Fone Browser</div>
+        <div class="foot-title">Pod Browser</div>
         <p>Trình duyệt web siêu nhẹ, tối ưu RAM &amp; tốc độ, mã nguồn mở giấy phép MIT.</p>
       </div>
       <div>
@@ -244,8 +251,8 @@
     (function () {
       var ua = navigator.userAgent || '';
       var dl = /Win/i.test(ua)
-        ? 'https://github.com/phuclt093/Fone/releases/download/v0.1.11/Fone-Setup-0.1.11.exe'
-        : 'https://github.com/phuclt093/Fone/releases/download/v0.1.11/fone_0.1.11_amd64.deb';
+        ? 'https://github.com/phuclt093/Fone/releases/download/v0.1.12/Fone-Setup-0.1.12.exe'
+        : 'https://github.com/phuclt093/Fone/releases/download/v0.1.12/fone_0.1.12_amd64.deb';
       document.querySelectorAll('.js-dl').forEach(function (a) { a.href = dl; });
 
       var tabs = [

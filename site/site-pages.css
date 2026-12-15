@@ -1,28 +1,30 @@
 :root {
-  --bg: #faf9f7;
-  --bg-soft: #f3f1ed;
+  --bg: #f8f7fc;
+  --bg-soft: #f0eff8;
   --panel: #ffffff;
-  --border: #e6e2dc;
-  --border-strong: #d4cec5;
-  --text: #12141a;
-  --text-2: #393d47;
-  --muted: #6c707d;
-  --accent: #e8482c;
-  --accent-hover: #c9361d;
-  --accent-bright: #ff6b35;
-  --accent-soft: #fff2ee;
-  --accent-border: #fdb4a2;
-  --teal-soft: #f0fdfa;
-  --teal: #0d9488;
-  --sky-soft: #fff4ed;
-  --sky: #ea580c;
-  --indigo-soft: #fdf2f8;
-  --indigo: #db2777;
+  --border: #e4e2f0;
+  --border-strong: #d0cde2;
+  --text: #141226;
+  --text-2: #3b3854;
+  --muted: #686485;
+  --accent: #e11d48;
+  --accent-hover: #be123c;
+  --accent-bright: #ff6b2b;
+  --accent-soft: #fff1f2;
+  --accent-border: #fda4af;
+  --cosmic: #4f46e5;
+  --cosmic-soft: #eef2ff;
+  --teal-soft: #ecfeff;
+  --teal: #0891b2;
+  --sky-soft: #fff3eb;
+  --sky: #f97316;
+  --indigo-soft: #eef2ff;
+  --indigo: #4f46e5;
   --amber-soft: #fffbeb;
   --amber: #d97706;
-  --shadow-sm: 0 1px 2px rgba(18, 20, 26, 0.05);
-  --shadow-md: 0 10px 28px -8px rgba(18, 20, 26, 0.09), 0 2px 6px rgba(18, 20, 26, 0.04);
-  --shadow-lg: 0 24px 54px -16px rgba(232, 72, 44, 0.24), 0 10px 24px -8px rgba(18, 20, 26, 0.14);
+  --shadow-sm: 0 1px 2px rgba(20, 18, 38, 0.05);
+  --shadow-md: 0 12px 30px -8px rgba(49, 46, 129, 0.12), 0 2px 6px rgba(20, 18, 38, 0.04);
+  --shadow-lg: 0 26px 58px -16px rgba(99, 102, 241, 0.28), 0 10px 26px -8px rgba(244, 63, 94, 0.16);
   --radius: 16px;
 }
 
@@ -38,8 +40,9 @@ body {
   margin: 0;
   font-family: "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
   background:
-    radial-gradient(920px 480px at 88% -8%, rgba(255, 107, 53, 0.14), transparent 55%),
-    radial-gradient(760px 420px at 8% 0%, rgba(255, 59, 92, 0.09), transparent 55%),
+    radial-gradient(960px 500px at 88% -8%, rgba(99, 102, 241, 0.18), transparent 56%),
+    radial-gradient(760px 440px at 10% -4%, rgba(244, 63, 94, 0.12), transparent 55%),
+    radial-gradient(520px 300px at 52% 4%, rgba(251, 146, 60, 0.08), transparent 60%),
     var(--bg);
   color: var(--text);
   line-height: 1.6;
@@ -47,12 +50,12 @@ body {
 }
 
 a {
-  color: var(--accent);
+  color: var(--cosmic);
 }
 
 /* Suite bar */
 .suite {
-  background: #f3f1ed;
+  background: #efedf8;
   border-bottom: 1px solid var(--border);
   font-size: 13px;
   padding: 7px 22px;
@@ -243,7 +246,38 @@ p:last-child {
 /* Hero */
 .hero-band {
   border-bottom: 1px solid var(--border);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0%, rgba(248, 250, 252, 0.94) 100%);
+  background:
+    radial-gradient(640px 320px at 80% 10%, rgba(99, 102, 241, 0.14), transparent 64%),
+    radial-gradient(480px 260px at 14% 85%, rgba(244, 63, 94, 0.08), transparent 62%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0%, rgba(248, 247, 252, 0.94) 100%);
+}
+
+.pod-stage-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 2px 2px 12px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.pod-stage-brand img {
+  filter: drop-shadow(0 6px 14px rgba(244, 63, 94, 0.32));
+  flex-shrink: 0;
+}
+
+.pod-stage-brand strong {
+  display: block;
+  color: #ffffff;
+  font-size: 14.5px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+
+.pod-stage-brand span {
+  display: block;
+  color: #a5a8c4;
+  font-size: 11.5px;
 }
 
 .hero {
@@ -291,7 +325,7 @@ p:last-child {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  background: linear-gradient(135deg, #ff3b5c 0%, #ff6b35 100%);
+  background: linear-gradient(135deg, #e11d48 0%, #ff5a1f 55%, #f59e0b 100%);
   color: #ffffff;
   padding: 11px 20px;
   border-radius: 999px;
@@ -299,7 +333,7 @@ p:last-child {
   font-weight: 650;
   font-size: 14.5px;
   border: 1px solid transparent;
-  box-shadow: 0 5px 16px rgba(232, 72, 44, 0.28);
+  box-shadow: 0 6px 20px rgba(225, 29, 72, 0.3);
   transition: background 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
   cursor: pointer;
 }

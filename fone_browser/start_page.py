@@ -1,4 +1,4 @@
-"""Sinh trang Tab Mới (fone://newtab) siêu nhẹ theo phong cách Obsidian + Coral-Ember tinh tế."""
+"""Sinh trang Tab Mới (pod://newtab) siêu nhẹ theo phong cách Cosmic Velvet + Solar Ember với linh vật Pod."""
 
 from __future__ import annotations
 
@@ -8,23 +8,47 @@ from typing import Dict, List
 from . import __version__
 from .url_utils import SEARCH_ENGINES, display_host
 
-_LOGO_SVG = """<svg viewBox="0 0 128 128" width="46" height="46" aria-hidden="true">
+_LOGO_SVG = """<svg viewBox="0 0 128 128" width="58" height="58" fill="none" aria-hidden="true">
   <defs>
-    <linearGradient id="ob" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#1c202e"/><stop offset="100%" stop-color="#090a0f"/>
+    <radialGradient id="pg" cx="40%" cy="32%" r="68%">
+      <stop offset="0%" stop-color="#38bdf8"/><stop offset="28%" stop-color="#6366f1"/>
+      <stop offset="68%" stop-color="#3730a3"/><stop offset="100%" stop-color="#17113b"/>
+    </radialGradient>
+    <linearGradient id="pb" x1="12%" y1="30%" x2="90%" y2="85%">
+      <stop offset="0%" stop-color="#fb7185"/><stop offset="38%" stop-color="#e11d48"/>
+      <stop offset="72%" stop-color="#f97316"/><stop offset="100%" stop-color="#fde047"/>
     </linearGradient>
-    <linearGradient id="wt" x1="0" y1="0" x2="1" y2="0.4">
-      <stop offset="0%" stop-color="#ff3b5c"/><stop offset="55%" stop-color="#ff6b35"/><stop offset="100%" stop-color="#ffbe55"/>
+    <linearGradient id="pr" x1="18%" y1="84%" x2="96%" y2="24%">
+      <stop offset="0%" stop-color="#be123c"/><stop offset="45%" stop-color="#f43f5e"/>
+      <stop offset="80%" stop-color="#fb923c"/><stop offset="100%" stop-color="#fef08a"/>
     </linearGradient>
-    <linearGradient id="wm" x1="0" y1="0" x2="1" y2="0.6">
-      <stop offset="0%" stop-color="#ff5e3a"/><stop offset="100%" stop-color="#ff9f43"/>
+    <linearGradient id="pt" x1="25%" y1="90%" x2="85%" y2="5%">
+      <stop offset="0%" stop-color="#fb923c"/><stop offset="50%" stop-color="#fde047"/><stop offset="100%" stop-color="#fffbeb"/>
+    </linearGradient>
+    <linearGradient id="ph" x1="15%" y1="10%" x2="88%" y2="75%">
+      <stop offset="0%" stop-color="#fde047"/><stop offset="32%" stop-color="#fb923c"/>
+      <stop offset="76%" stop-color="#f43f5e"/><stop offset="100%" stop-color="#be123c"/>
+    </linearGradient>
+    <linearGradient id="pm" x1="0%" y1="0%" x2="100%" y2="80%">
+      <stop offset="0%" stop-color="#fffbeb"/><stop offset="100%" stop-color="#fed7aa"/>
     </linearGradient>
   </defs>
-  <rect x="6" y="6" width="116" height="116" rx="30" fill="url(#ob)" stroke="rgba(255,255,255,.16)" stroke-width="2.5"/>
-  <path d="M34 31 L98 31 L86 48 L48 48 Z" fill="url(#wt)"/>
-  <path d="M34 31 L48 48 L48 97 L34 86 Z" fill="#f1f5f9"/>
-  <path d="M53 56 L84 56 L74 71 L53 71 Z" fill="url(#wm)"/>
-  <circle cx="94" cy="63.5" r="4.5" fill="#ffbe55"/>
+  <circle cx="65" cy="66" r="42" fill="url(#pg)"/>
+  <path d="M44 37 C56 30, 74 30, 86 38" stroke="#bae6fd" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"/>
+  <path d="M27 25 C14 40, 8 60, 11 80 C16 105, 40 123, 68 121 C94 119, 116 99, 118 72 C120 54, 114 37, 108 26 C106 39, 104 49, 102 58 C102 78, 88 94, 68 96 C47 98, 30 83, 28 63 C27 50, 27 37, 27 25 Z" fill="url(#pb)"/>
+  <path d="M22 92 C38 112, 68 116, 91 104 C109 94, 118 73, 116 51 C115 39, 112 29, 108 22 C100 31, 94 40, 92 49 C99 54, 103 63, 101 73 C98 88, 84 99, 67 100 C48 101, 31 94, 22 92 Z" fill="url(#pr)" opacity=".92"/>
+  <path d="M108 22 C113 30, 117 42, 116 55 C112 48, 105 43, 97 41 C99 33, 103 27, 108 22 Z" fill="url(#pt)"/>
+  <path d="M48 27 L59 10 L66 29 Z" fill="#f43f5e"/>
+  <path d="M52 26 L58.5 15 L62.5 27.5 Z" fill="#fde047" opacity=".9"/>
+  <path d="M30 13 L45 25 C54 23, 64 25, 72 30 L84 39.5 C86 41.2, 85.5 44.5, 82.5 45.5 L67 49.5 C58 52, 51 59, 48 69 C44 79, 46 89, 53 95 C34 90, 20 75, 19 56 C18 40, 22 25, 30 13 Z" fill="url(#ph)"/>
+  <path d="M31 15 L41 26.5 L33 32 C29 26.5, 29 20, 31 15 Z" fill="#fffbeb" opacity=".88"/>
+  <path d="M45 47.5 C55 41.5, 68 39.5, 82.5 42.2 C84.5 42.6, 84.5 44.8, 82 45.6 L66.5 49.6 C58.5 51.6, 51.5 52.2, 45 50.5 Z" fill="url(#pm)"/>
+  <path d="M79.5 40.3 L85.2 42.6 L80.5 45.6 Z" fill="#17113b"/>
+  <path d="M49.5 37.5 C53.5 34.8, 59.5 35.8, 63 39.8 C58.8 41.5, 53 40.8, 49.5 37.5 Z" fill="#17113b"/>
+  <ellipse cx="56.5" cy="38.2" rx="3.1" ry="1.8" transform="rotate(14 56.5 38.2)" fill="#38bdf8"/>
+  <circle cx="55.3" cy="37.4" r=".95" fill="#fff"/>
+  <circle cx="88" cy="22" r="3.2" fill="#38bdf8"/>
+  <circle cx="96" cy="17" r="1.8" fill="#fde047"/>
 </svg>"""
 
 
@@ -41,25 +65,25 @@ def render_newtab_html(
 ) -> str:
     engine_name, engine_tpl = SEARCH_ENGINES.get(search_engine, SEARCH_ENGINES["google"])
     if dark_mode:
-        bg = "#1c1b22"
-        bg_glow = "radial-gradient(640px 300px at 50% 0%, rgba(255, 107, 74, .08), transparent 70%)"
-        card = "#2b2a33"
-        card_hover = "#353440"
-        border = "#3d3c49"
+        bg = "#171622"
+        bg_glow = "radial-gradient(700px 320px at 50% -4%, rgba(99, 102, 241, .18), rgba(244, 63, 94, .07) 48%, transparent 74%)"
+        card = "#242333"
+        card_hover = "#2e2c40"
+        border = "#3a3850"
         text = "#fbfbfe"
-        muted = "#a3a3b2"
-        input_bg = "#2b2a33"
-        accent = "#ff6b4a"
+        muted = "#a3a3b8"
+        input_bg = "#242333"
+        accent = "#ff5d47"
     else:
-        bg = "#f9f9fb"
-        bg_glow = "radial-gradient(640px 300px at 50% 0%, rgba(255, 107, 74, .07), transparent 70%)"
+        bg = "#f8f8fc"
+        bg_glow = "radial-gradient(700px 320px at 50% -4%, rgba(99, 102, 241, .11), rgba(244, 63, 94, .06) 48%, transparent 74%)"
         card = "#ffffff"
-        card_hover = "#f4f4f8"
-        border = "#dcdce4"
-        text = "#15141a"
-        muted = "#6b6a78"
+        card_hover = "#f3f2fa"
+        border = "#dcdbe8"
+        text = "#15141f"
+        muted = "#64637a"
         input_bg = "#ffffff"
-        accent = "#e8482c"
+        accent = "#e11d48"
 
     tiles = quick_links[:6] if quick_links else []
     tile_html = []
@@ -99,7 +123,7 @@ def render_newtab_html(
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<title>Tab mới — Fone</title>
+<title>Tab mới — Pod</title>
 <style>
   * {{ box-sizing: border-box; }}
   body {{
@@ -179,7 +203,7 @@ def render_newtab_html(
     <div class="logo-row">
       {_LOGO_SVG}
       <div class="brand-wrap">
-        <div class="brand">Fone<span class="ver">v{html.escape(__version__)}</span></div>
+        <div class="brand">Pod<span class="ver">v{html.escape(__version__)}</span></div>
         <div class="sub">Trình duyệt nhẹ, gọn và tập trung</div>
       </div>
     </div>

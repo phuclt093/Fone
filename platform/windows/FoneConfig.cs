@@ -24,7 +24,7 @@ namespace FoneBrowser
         public bool show_ram_badge { get; set; } = false;
         public bool show_bookmarks_bar { get; set; } = true;
         public bool show_sidebar_rail { get; set; } = true;
-        public string homepage { get; set; } = "fone://newtab";
+        public string homepage { get; set; } = "pod://newtab";
         public string download_dir { get; set; } = "";
         public List<QuickLinkItem> quick_links { get; set; }
 
@@ -64,7 +64,7 @@ namespace FoneBrowser
         public void EnsureDefaults()
         {
             if (string.IsNullOrWhiteSpace(search_engine)) search_engine = "google";
-            if (string.IsNullOrWhiteSpace(homepage)) homepage = "fone://newtab";
+            if (string.IsNullOrWhiteSpace(homepage)) homepage = "pod://newtab";
             if (string.IsNullOrWhiteSpace(download_dir)) download_dir = DefaultDownloadDir();
             if (hibernate_minutes < 0) hibernate_minutes = 0;
             if (hibernate_minutes > 120) hibernate_minutes = 120;

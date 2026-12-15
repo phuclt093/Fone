@@ -16,7 +16,7 @@ cat > "$APP_DIR/fone-browser.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Version=1.0
-Name=Fone Browser
+Name=Pod
 GenericName=Web Browser
 Comment=Trình duyệt web siêu nhẹ, tự ngủ đông tab nền & chặn quảng cáo gốc
 Exec=$ROOT_DIR/fone %U
@@ -34,4 +34,4 @@ if command -v gtk-update-icon-cache >/dev/null 2>&1; then
   gtk-update-icon-cache -f -t "$HOME/.local/share/icons/hicolor" >/dev/null 2>&1 || true
 fi
 
-echo "Đã cài lối tắt Fone Browser! Bạn có thể mở từ Menu Ứng dụng (Internet) hoặc gõ: fone"
+echo "Đã cài lối tắt Pod Browser! Bạn có thể mở từ Menu Ứng dụng (Internet) hoặc gõ: fone"

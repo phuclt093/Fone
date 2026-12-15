@@ -19,7 +19,7 @@ namespace FoneBrowser
 
         public UpdateProgressDialog(ThemePalette palette, string title, string subtitle)
         {
-            Text = "Cập nhật Fone";
+            Text = "Cập nhật Pod";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterParent;
             MaximizeBox = false;
@@ -89,13 +89,13 @@ namespace FoneBrowser
 
     internal static class UpdaterService
     {
-        public const string DownloadPage = "https://fone-browser.pages.dev/download.html";
+        public const string DownloadPage = "https://pod-browser.pages.dev/download.html";
 
         public static async Task CheckAndUpdateInteractiveAsync(Form owner, ThemePalette palette, string currentVersion, Action<string> onOpenUrl)
         {
             var dlg = new UpdateProgressDialog(
                 palette,
-                "Đang kiểm tra cập nhật Fone…",
+                "Đang kiểm tra cập nhật Pod…",
                 "Đang kết nối tới máy chủ phát hành, vui lòng chờ giây lát.");
             dlg.Show(owner);
 
@@ -111,7 +111,7 @@ namespace FoneBrowser
                     }
                     catch
                     {
-                        json = await http.GetStringAsync("https://fone-browser.pages.dev/update.json");
+                        json = await http.GetStringAsync("https://pod-browser.pages.dev/update.json");
                     }
 
                     var ser = new JavaScriptSerializer();
@@ -135,8 +135,8 @@ namespace FoneBrowser
                     {
                         MessageBox.Show(
                             owner,
-                            "Fone đã là bản mới nhất (v" + currentVersion + ").\nChưa có phiên bản mới hơn.",
-                            "Cập nhật Fone",
+                            "Pod đã là bản mới nhất (v" + currentVersion + ").\nChưa có phiên bản mới hơn.",
+                            "Cập nhật Pod",
                             MessageBoxButtons.OK,
                             MessageBoxIcon.Information);
                         return;
@@ -166,8 +166,8 @@ namespace FoneBrowser
 
                     var ask = MessageBox.Show(
                         owner,
-                        "Đã có Fone v" + latest + "!\nPhiên bản hiện tại: v" + currentVersion + ".\nBạn có muốn tải và cài đặt tự động ngay bây giờ không?",
-                        "Có bản cập nhật Fone mới",
+                        "Đã có Pod v" + latest + "!\nPhiên bản hiện tại: v" + currentVersion + ".\nBạn có muốn tải và cài đặt tự động ngay bây giờ không?",
+                        "Có bản cập nhật Pod mới",
                         MessageBoxButtons.YesNo,
                         MessageBoxIcon.Question);
 
@@ -179,7 +179,7 @@ namespace FoneBrowser
                         return;
                     }
 
-                    dlg = new UpdateProgressDialog(palette, "Đang tải Fone v" + latest + "…", "Tệp: " + assetName);
+                    dlg = new UpdateProgressDialog(palette, "Đang tải Pod v" + latest + "…", "Tệp: " + assetName);
                     dlg.Show(owner);
 
                     string dest = Path.Combine(Path.GetTempPath(), assetName);
@@ -205,14 +205,14 @@ namespace FoneBrowser
                                     {
                                         int pct = (int)Math.Min(100, received * 100 / total);
                                         dlg.SetStatus(
-                                            "Đang tải Fone v" + latest + "…",
+                                            "Đang tải Pod v" + latest + "…",
                                             string.Format("{0} ({1:F0} / {2:F0} KB) — {3}%", assetName, received / 1024.0, total / 1024.0, pct),
                                             pct);
                                     }
                                     else
                                     {
                                         dlg.SetStatus(
-                                            "Đang tải Fone v" + latest + "…",
+                                            "Đang tải Pod v" + latest + "…",
                                             string.Format("Đã tải {0:F0} KB…", received / 1024.0),
                                             null);
                                     }
@@ -224,7 +224,7 @@ namespace FoneBrowser
                     if (File.Exists(dest)) File.Delete(dest);
                     File.Move(part, dest);
 
-                    dlg.SetStatus("Đang cài đặt Fone v" + latest + "…", "Trình cài đặt sẽ tự cập nhật và mở lại Fone.", null);
+                    dlg.SetStatus("Đang cài đặt Pod v" + latest + "…", "Trình cài đặt sẽ tự cập nhật và mở lại Pod.", null);
                     await Task.Delay(300);
 
                     Process.Start(new ProcessStartInfo
@@ -249,8 +249,8 @@ namespace FoneBrowser
                 }
                 MessageBox.Show(
                     owner,
-                    "Không kiểm tra được cập nhật Fone:\n" + ex.Message + "\n\nBạn có thể tải thủ công tại: " + DownloadPage,
-                    "Cập nhật Fone",
+                    "Không kiểm tra được cập nhật Pod:\n" + ex.Message + "\n\nBạn có thể tải thủ công tại: " + DownloadPage,
+                    "Cập nhật Pod",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);
             }

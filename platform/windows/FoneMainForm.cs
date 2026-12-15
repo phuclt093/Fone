@@ -32,7 +32,7 @@ namespace FoneBrowser
                     Assembly.GetExecutingAssembly().GetName().Version.Major,
                     Assembly.GetExecutingAssembly().GetName().Version.Minor,
                     Assembly.GetExecutingAssembly().GetName().Version.Build)
-                : "0.1.11";
+                : "0.1.12";
 
         private readonly FoneAppContext _app;
         private readonly FoneConfig _config;
@@ -118,7 +118,7 @@ namespace FoneBrowser
             _bookmarkUrls = _storage.GetBookmarkUrlSet();
             _palette = ThemePalette.Create(_config.dark_mode, _isPrivate);
 
-            Text = _isPrivate ? "[Ẩn danh] Fone" : "Fone";
+            Text = _isPrivate ? "[Ẩn danh] Pod" : "Pod";
             Width = 1280;
             Height = 820;
             MinimumSize = new Size(760, 480);
@@ -190,7 +190,7 @@ namespace FoneBrowser
             }
             else
             {
-                await OpenTabAsync("fone://newtab", switchTab: true);
+                await OpenTabAsync("pod://newtab", switchTab: true);
             }
         }
 
@@ -205,7 +205,7 @@ namespace FoneBrowser
             _tabStrip.TabContextMenuRequested += ShowTabContextMenu;
             _tabStrip.NewTabRequested += async () =>
             {
-                await OpenTabAsync("fone://newtab", switchTab: true);
+                await OpenTabAsync("pod://newtab", switchTab: true);
                 _urlBox.Focus();
             };
             _tabStrip.RamChipClicked += () => HibernateBackgroundTabs(notify: true);
@@ -231,7 +231,7 @@ namespace FoneBrowser
 
             var rightFlow = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, WrapContents = false, BackColor = Color.Transparent, Margin = Padding.Empty };
             _btnDownloads = MakeIconBtn("download", "Tệp đã tải", () => ShowDownloadsPopup(_btnDownloads));
-            _btnMenu = MakeIconBtn("menu", "Menu Fone", () => ShowMainMenuPopup(_btnMenu));
+            _btnMenu = MakeIconBtn("menu", "Menu Pod", () => ShowMainMenuPopup(_btnMenu));
             rightFlow.Controls.AddRange(new Control[] { _btnDownloads, _btnMenu });
 
             var omniHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8, 0, 8, 1), BackColor = Color.Transparent };
@@ -247,7 +247,7 @@ namespace FoneBrowser
                 if (!string.IsNullOrEmpty(url)) await NavigateCurrentAsync(url);
             };
 
-            _btnShield = MakeIconBtn("shield", "Bảo vệ & Tối ưu RAM Fone", () => ShowShieldPopup(_btnShield), size: 24, iconSize: 14);
+            _btnShield = MakeIconBtn("shield", "Bảo vệ & Tối ưu RAM Pod", () => ShowShieldPopup(_btnShield), size: 24, iconSize: 14);
             _btnShield.Dock = DockStyle.Left;
 
             _btnSecDrag = MakeIconBtn("search", "Kéo biểu tượng này xuống thanh Dấu trang để tạo bookmark nhanh", () => { }, size: 24, iconSize: 13);
@@ -417,7 +417,7 @@ namespace FoneBrowser
             _btnRailDl.Location = new Point(5, 80);
             _btnRailShield = MakeIconBtn("shield", "Trung tâm Tối ưu RAM & Chặn quảng cáo", () => ShowShieldPopup(_btnRailShield));
             _btnRailShield.Location = new Point(5, 116);
-            _btnRailSettings = MakeIconBtn("settings", "Cài đặt Fone", async () => await OpenSettingsTabAsync());
+            _btnRailSettings = MakeIconBtn("settings", "Cài đặt Pod", async () => await OpenSettingsTabAsync());
             _sidebarRail.Controls.AddRange(new Control[] { _btnRailBm, _btnRailHist, _btnRailDl, _btnRailShield, _btnRailSettings });
             _sidebarRail.Resize += (s, e) => _btnRailSettings.Location = new Point(5, Math.Max(156, _sidebarRail.Height - 38));
 
@@ -597,15 +597,15 @@ namespace FoneBrowser
                 MessageBox.Show(
                     this,
                     "Máy chưa có Microsoft Edge WebView2 Runtime.\nTải miễn phí tại: https://go.microsoft.com/fwlink/p/?LinkId=2124703\n\nChi tiết: " + ex.Message,
-                    "Fone Browser",
+                    "Pod Browser",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);
             }
         }
 
-        public async Task<BrowserTab> OpenTabAsync(string url = "fone://newtab", string title = "", bool switchTab = true, bool hibernated = false)
+        public async Task<BrowserTab> OpenTabAsync(string url = "pod://newtab", string title = "", bool switchTab = true, bool hibernated = false)
         {
-            string cleanUrl = string.IsNullOrWhiteSpace(url) ? "fone://newtab" : url;
+            string cleanUrl = string.IsNullOrWhiteSpace(url) ? "pod://newtab" : url;
             var tab = new BrowserTab
             {
                 Url = cleanUrl,
@@ -693,7 +693,7 @@ namespace FoneBrowser
                 core.Settings.AreDevToolsEnabled = true;
                 core.Settings.IsStatusBarEnabled = false;
                 core.Settings.AreDefaultContextMenusEnabled = true;
-                core.Settings.UserAgent = core.Settings.UserAgent + " Fone/" + AppVersion;
+                core.Settings.UserAgent = core.Settings.UserAgent + " Pod/" + AppVersion;
                 wv.ZoomFactor = tab.ZoomLevel;
 
                 await ApplyCosmeticAdblockAsync(tab);
@@ -838,7 +838,7 @@ namespace FoneBrowser
 
         private void NavigateTabCore(BrowserTab tab, string url)
         {
-            tab.Url = string.IsNullOrWhiteSpace(url) ? "fone://newtab" : url;
+            tab.Url = string.IsNullOrWhiteSpace(url) ? "pod://newtab" : url;
             tab.LastActiveUtc = DateTime.UtcNow;
             if (tab.View?.CoreWebView2 == null) return;
 
@@ -846,15 +846,15 @@ namespace FoneBrowser
             {
                 string low = tab.Url.Trim().ToLowerInvariant();
                 tab.Favicon = null;
-                if (low == "fone://settings")
+                if (low == "pod://settings" || low == "fone://settings")
                 {
-                    tab.Url = "fone://settings";
+                    tab.Url = "pod://settings";
                     tab.Title = "Cài đặt";
                     tab.View.CoreWebView2.NavigateToString(BuildSettingsHtml());
                 }
                 else
                 {
-                    tab.Url = "fone://newtab";
+                    tab.Url = "pod://newtab";
                     tab.Title = "Tab mới";
                     tab.View.CoreWebView2.NavigateToString(BuildNewTabHtml());
                 }
@@ -978,7 +978,7 @@ namespace FoneBrowser
             if (_tabs.Count == 0)
             {
                 _activeTab = null;
-                await OpenTabAsync("fone://newtab", switchTab: true);
+                await OpenTabAsync("pod://newtab", switchTab: true);
             }
             else if (wasActive)
             {
@@ -1039,7 +1039,7 @@ namespace FoneBrowser
             if (!_urlBox.Focused)
             {
                 string low = (tab.Url ?? "").Trim().ToLowerInvariant();
-                _urlBox.Text = low == "fone://settings" ? "fone://settings" : (UrlUtils.IsInternalUrl(low) ? "" : tab.Url);
+                _urlBox.Text = (low == "pod://settings" || low == "fone://settings") ? "pod://settings" : (UrlUtils.IsInternalUrl(low) ? "" : tab.Url);
             }
 
             var core = tab.View?.CoreWebView2;
@@ -1093,9 +1093,9 @@ namespace FoneBrowser
         {
             string prefix = _isPrivate ? "[Ẩn danh] " : "";
             if (_activeTab != null && !string.IsNullOrWhiteSpace(_activeTab.Title) && !UrlUtils.IsInternalUrl(_activeTab.Url))
-                Text = prefix + _activeTab.Title + " — Fone";
+                Text = prefix + _activeTab.Title + " — Pod";
             else
-                Text = prefix + "Fone";
+                Text = prefix + "Pod";
         }
 
         private void SyncShieldButton()
@@ -1633,7 +1633,7 @@ namespace FoneBrowser
         {
             int hib = _tabs.Count(t => t.Hibernated);
             var panel = new Panel { Size = new Size(300, 232), BackColor = _palette.PopupBg, Padding = new Padding(14) };
-            var lblTitle = new Label { Text = "Trung tâm Tối ưu Fone", Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), ForeColor = _palette.TextPrimary, Location = new Point(14, 12), AutoSize = true };
+            var lblTitle = new Label { Text = "Trung tâm Tối ưu Pod", Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), ForeColor = _palette.TextPrimary, Location = new Point(14, 12), AutoSize = true };
             var lblSub = new Label
             {
                 Text = string.Format("RAM hiện tại: {0} · {1} tab ({2} ngủ đông)", _lastRamMb > 0 ? _lastRamMb.ToString("F0") + " MB" : "đang đo…", _tabs.Count, hib),
@@ -1770,7 +1770,7 @@ namespace FoneBrowser
                 y += 8;
             }
 
-            AddItem("Tab mới  (Ctrl+T)", async () => { await OpenTabAsync("fone://newtab", switchTab: true); _urlBox.Focus(); });
+            AddItem("Tab mới  (Ctrl+T)", async () => { await OpenTabAsync("pod://newtab", switchTab: true); _urlBox.Focus(); });
             AddItem("Cửa sổ Ẩn danh  (Ctrl+Shift+N)", () => _app.OpenNewWindow(isPrivate: true));
             AddItem("Mở lại tab vừa đóng  (Ctrl+Shift+T)", ReopenLastClosedTab);
             AddSep();
@@ -1796,7 +1796,7 @@ namespace FoneBrowser
             AddItem(_config.dark_mode ? "Chuyển giao diện Sáng" : "Chuyển giao diện Tối", ToggleDarkMode);
             AddSep();
             AddItem("Công cụ nhà phát triển  (F12)", OpenDevTools);
-            AddItem("Cài đặt Fone…", async () => await OpenSettingsTabAsync());
+            AddItem("Cài đặt Pod…", async () => await OpenSettingsTabAsync());
             AddItem("Kiểm tra cập nhật (v" + AppVersion + ")", async () => await CheckUpdatesAsync());
 
             panel.Height = y + 6;
@@ -1870,19 +1870,22 @@ namespace FoneBrowser
 
         private async Task OpenSettingsTabAsync()
         {
-            var existing = _tabs.FirstOrDefault(t => string.Equals(t.Url, "fone://settings", StringComparison.OrdinalIgnoreCase));
+            var existing = _tabs.FirstOrDefault(t =>
+                string.Equals(t.Url, "pod://settings", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(t.Url, "fone://settings", StringComparison.OrdinalIgnoreCase));
             if (existing != null)
             {
                 await SelectTabAsync(existing);
-                NavigateTabCore(existing, "fone://settings");
+                NavigateTabCore(existing, "pod://settings");
                 return;
             }
-            await OpenTabAsync("fone://settings", title: "Cài đặt", switchTab: true);
+            await OpenTabAsync("pod://settings", title: "Cài đặt", switchTab: true);
         }
 
         private async void OnWebMessageReceived(BrowserTab tab, CoreWebView2WebMessageReceivedEventArgs args)
         {
-            if (!string.Equals(tab.Url, "fone://settings", StringComparison.OrdinalIgnoreCase)) return;
+            if (!string.Equals(tab.Url, "pod://settings", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(tab.Url, "fone://settings", StringComparison.OrdinalIgnoreCase)) return;
             try
             {
                 string raw = args.TryGetWebMessageAsString();
@@ -1935,7 +1938,7 @@ namespace FoneBrowser
                             ReloadInternalNewTabs();
                             break;
                         case "homepage":
-                            _config.homepage = string.IsNullOrWhiteSpace(Convert.ToString(val)) ? "fone://newtab" : Convert.ToString(val).Trim();
+                            _config.homepage = string.IsNullOrWhiteSpace(Convert.ToString(val)) ? "pod://newtab" : Convert.ToString(val).Trim();
                             _config.Save();
                             break;
                     }
@@ -1998,8 +2001,8 @@ namespace FoneBrowser
         private void ReloadInternalNewTabs()
         {
             foreach (var t in _tabs)
-                if (!t.Hibernated && string.Equals(t.Url, "fone://newtab", StringComparison.OrdinalIgnoreCase))
-                    NavigateTabCore(t, "fone://newtab");
+                if (!t.Hibernated && (string.Equals(t.Url, "pod://newtab", StringComparison.OrdinalIgnoreCase) || string.Equals(t.Url, "fone://newtab", StringComparison.OrdinalIgnoreCase)))
+                    NavigateTabCore(t, "pod://newtab");
         }
 
         // ==================== SETTINGS ACTIONS, ZOOM, FIND, RAM ====================
@@ -2200,7 +2203,7 @@ namespace FoneBrowser
 
             if (ctrl && !shift && !alt && code == Keys.T)
             {
-                BeginInvoke(new Action(async () => { await OpenTabAsync("fone://newtab", switchTab: true); _urlBox.Focus(); }));
+                BeginInvoke(new Action(async () => { await OpenTabAsync("pod://newtab", switchTab: true); _urlBox.Focus(); }));
                 return true;
             }
             if (ctrl && shift && !alt && code == Keys.T) { BeginInvoke(new Action(ReopenLastClosedTab)); return true; }

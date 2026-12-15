@@ -40,14 +40,16 @@ cat > "$STAGE/usr/bin/fone" <<'EOF'
 exec /usr/bin/env python3 /usr/share/fone/fone "$@"
 EOF
 chmod 755 "$STAGE/usr/bin/fone"
+ln -sf /usr/bin/fone "$STAGE/usr/bin/pod-browser"
 
 cat > "$STAGE/usr/share/applications/fone-browser.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
 Version=1.0
-Name=Fone Browser
+Name=Pod
 GenericName=Web Browser
 Comment=Trình duyệt web siêu nhẹ, tự ngủ đông tab nền & chặn quảng cáo gốc
+Keywords=pod;fone;browser;web;
 Exec=/usr/bin/fone %U
 Icon=fone-browser
 Terminal=false
@@ -69,11 +71,11 @@ Section: web
 Priority: optional
 Architecture: ${ARCH}
 Installed-Size: ${INSTALLED_KB}
-Maintainer: Fone Browser Contributors <fone@localhost>
+Maintainer: Pod Browser Contributors <pod@localhost>
 Depends: python3, python3-gi, gir1.2-gtk-3.0, gir1.2-webkit2-4.1, gstreamer1.0-libav, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-plugins-ugly
-Description: Trình duyệt web siêu nhẹ tối ưu RAM & tốc độ
- Fone Browser là trình duyệt web gọn nhẹ chạy trên nhân WebKit2GTK 4.1 sẵn có
- của hệ điều hành (không dùng Electron). Hỗ trợ tự ngủ đông tab nền giải phóng
+Description: Pod — Trình duyệt web siêu nhẹ tối ưu RAM & tốc độ
+ Pod Browser (trước là Fone) là trình duyệt web gọn nhẹ chạy trên nhân WebKit2GTK 4.1
+ sẵn có của hệ điều hành (không dùng Electron). Hỗ trợ tự ngủ đông tab nền giải phóng
  RAM, chặn quảng cáo/tracker gốc biên dịch C++, chế độ Siêu nhẹ và Ẩn danh.
 EOF
 

@@ -1,4 +1,4 @@
-"""Quản lý cấu hình cục bộ cho Fone Browser (~/.config/fone/config.json)."""
+"""Quản lý cấu hình cục bộ cho Pod Browser (~/.config/fone/config.json)."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "show_ram_badge": False,            # Tuỳ chọn hiển thị thanh RAM trên dải tab (bật/tắt trong 🛡 hoặc Cài đặt)
     "show_bookmarks_bar": True,         # Thanh dấu trang dưới thanh địa chỉ chuẩn Firefox (Ctrl+Shift+B)
     "show_sidebar_rail": True,          # Thanh bên trái gọn kiểu Firefox (Ctrl+Shift+S)
-    "homepage": "fone://newtab",        # Trang chủ
+    "homepage": "pod://newtab",         # Trang chủ
     "download_dir": str(Path.home() / "Downloads"),
     "quick_links": [
         {"title": "Google", "url": "https://www.google.com"},

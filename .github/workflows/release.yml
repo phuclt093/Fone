@@ -70,6 +70,6 @@ jobs:
         with:
           files: release-files/*
           body: |
-            ## Bộ cài nhấp đúp Fone Browser (Miễn phí — Giấy phép MIT)
+            ## Bộ cài nhấp đúp Pod Browser (Miễn phí — Giấy phép MIT)
             - **Windows 10/11 (64-bit):** Tải `Fone-Setup-*.exe`, nhấp đúp → Next → Install (hoặc dùng bản `Fone-Portable-*-win64.zip`).
             - **Ubuntu / Linux Mint / Debian:** Tải `fone_*_amd64.deb`, nhấp đúp → bấm **Install**.

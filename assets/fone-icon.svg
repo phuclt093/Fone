@@ -1,45 +1,177 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
   <defs>
-    <linearGradient id="obsidian" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#1c202e"/>
-      <stop offset="55%" stop-color="#11131b"/>
-      <stop offset="100%" stop-color="#090a0f"/>
-    </linearGradient>
-    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22"/>
-      <stop offset="45%" stop-color="#ff6b35" stop-opacity="0.18"/>
-      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.04"/>
-    </linearGradient>
-    <linearGradient id="wingTop" x1="0" y1="0" x2="1" y2="0.4">
-      <stop offset="0%" stop-color="#ff3b5c"/>
-      <stop offset="55%" stop-color="#ff6b35"/>
-      <stop offset="100%" stop-color="#ffbe55"/>
-    </linearGradient>
-    <linearGradient id="wingMid" x1="0" y1="0" x2="1" y2="0.6">
-      <stop offset="0%" stop-color="#ff5e3a"/>
-      <stop offset="100%" stop-color="#ff9f43"/>
-    </linearGradient>
-    <linearGradient id="stem" x1="0" y1="0" x2="0.4" y2="1">
-      <stop offset="0%" stop-color="#ffffff"/>
-      <stop offset="100%" stop-color="#cbd5e1"/>
-    </linearGradient>
-    <radialGradient id="glow" cx="0.68" cy="0.28" r="0.58">
-      <stop offset="0%" stop-color="#ff6b35" stop-opacity="0.34"/>
-      <stop offset="100%" stop-color="#ff6b35" stop-opacity="0"/>
+    <!-- Polished cosmic planet core -->
+    <radialGradient id="pod-globe" cx="40%" cy="32%" r="68%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="28%" stop-color="#6366f1"/>
+      <stop offset="68%" stop-color="#3730a3"/>
+      <stop offset="100%" stop-color="#17113b"/>
     </radialGradient>
+
+    <radialGradient id="pod-globe-sheen" cx="35%" cy="24%" r="44%">
+      <stop offset="0%" stop-color="#e0f2fe" stop-opacity="0.62"/>
+      <stop offset="55%" stop-color="#38bdf8" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Main sweeping body & flame tail -->
+    <linearGradient id="pod-body" x1="12%" y1="30%" x2="90%" y2="85%">
+      <stop offset="0%" stop-color="#fb7185"/>
+      <stop offset="38%" stop-color="#e11d48"/>
+      <stop offset="72%" stop-color="#f97316"/>
+      <stop offset="100%" stop-color="#fde047"/>
+    </linearGradient>
+
+    <!-- Inner layered tail ribbon for sculpted depth -->
+    <linearGradient id="pod-ribbon" x1="18%" y1="84%" x2="96%" y2="24%">
+      <stop offset="0%" stop-color="#be123c"/>
+      <stop offset="45%" stop-color="#f43f5e"/>
+      <stop offset="80%" stop-color="#fb923c"/>
+      <stop offset="100%" stop-color="#fef08a"/>
+    </linearGradient>
+
+    <!-- Flame tail tip -->
+    <linearGradient id="pod-tip" x1="25%" y1="90%" x2="85%" y2="5%">
+      <stop offset="0%" stop-color="#fb923c"/>
+      <stop offset="50%" stop-color="#fde047"/>
+      <stop offset="100%" stop-color="#fffbeb"/>
+    </linearGradient>
+
+    <!-- Fox head radiant ember -->
+    <linearGradient id="pod-head" x1="15%" y1="10%" x2="88%" y2="75%">
+      <stop offset="0%" stop-color="#fde047"/>
+      <stop offset="32%" stop-color="#fb923c"/>
+      <stop offset="76%" stop-color="#f43f5e"/>
+      <stop offset="100%" stop-color="#be123c"/>
+    </linearGradient>
+
+    <!-- Soft warm muzzle cream -->
+    <linearGradient id="pod-muzzle" x1="0%" y1="0%" x2="100%" y2="80%">
+      <stop offset="0%" stop-color="#fffbeb"/>
+      <stop offset="100%" stop-color="#fed7aa"/>
+    </linearGradient>
+
+    <!-- Subtle drop shadow under head onto globe -->
+    <linearGradient id="pod-cast" x1="20%" y1="20%" x2="80%" y2="90%">
+      <stop offset="0%" stop-color="#1e1b4b" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#1e1b4b" stop-opacity="0"/>
+    </linearGradient>
   </defs>
 
-  <!-- Nền squircle obsidian sâu + ánh sáng hổ phách góc trên -->
-  <rect x="6" y="6" width="116" height="116" rx="30" fill="url(#obsidian)"/>
-  <rect x="6" y="6" width="116" height="116" rx="30" fill="url(#glow)"/>
-  <rect x="7.5" y="7.5" width="113" height="113" rx="28.5" fill="none" stroke="url(#rim)" stroke-width="2.5"/>
+  <!-- 1. Luminous Cosmic Planet Core -->
+  <circle cx="65" cy="66" r="42" fill="url(#pod-globe)"/>
+  <circle cx="65" cy="66" r="42" fill="url(#pod-globe-sheen)"/>
+  <!-- Crisp glass specular crescent -->
+  <path d="M 44 37 C 56 30, 74 30, 86 38" stroke="#bae6fd" stroke-opacity="0.32" stroke-width="3" stroke-linecap="round"/>
 
-  <!-- Cánh trên hình mũi tên khí động học tạo nét ngang trên chữ F -->
-  <path d="M34 31 L98 31 L86 48 L48 48 L34 31 Z" fill="url(#wingTop)"/>
-  <!-- Đường cắt tạo chiều sâu origami -->
-  <path d="M34 31 L48 48 L48 97 L34 86 Z" fill="url(#stem)"/>
-  <!-- Cánh giữa lướt tới tạo nét ngang giữa chữ F -->
-  <path d="M53 56 L84 56 L74 71 L53 71 Z" fill="url(#wingMid)"/>
-  <!-- Điểm sáng nhỏ gợi tốc độ -->
-  <circle cx="94" cy="63.5" r="4.5" fill="#ffbe55"/>
+  <!-- 2. Soft shadow cast by mascot hugging the planet -->
+  <path d="
+    M 24 54
+    C 26 80, 48 100, 76 96
+    C 59 104, 38 96, 28 79
+    C 24 72, 23 63, 24 54
+    Z
+  " fill="url(#pod-cast)"/>
+
+  <!-- 3. Fluid Sweeping Body & Tail Silhouette (one seamless Firefox-like dynamic curve) -->
+  <path d="
+    M 27 25
+    C 14 40, 8 60, 11 80
+    C 16 105, 40 123, 68 121
+    C 94 119, 116 99, 118 72
+    C 120 54, 114 37, 108 26
+    C 106 39, 104 49, 102 58
+    C 102 78, 88 94, 68 96
+    C 47 98, 30 83, 28 63
+    C 27 50, 27 37, 27 25
+    Z
+  " fill="url(#pod-body)"/>
+
+  <!-- 4. Sculpted Inner Flame-Wave Tail Swirl (flows smoothly into top-right tip) -->
+  <path d="
+    M 22 92
+    C 38 112, 68 116, 91 104
+    C 109 94, 118 73, 116 51
+    C 115 39, 112 29, 108 22
+    C 100 31, 94 40, 92 49
+    C 99 54, 103 63, 101 73
+    C 98 88, 84 99, 67 100
+    C 48 101, 31 94, 22 92
+    Z
+  " fill="url(#pod-ribbon)" opacity="0.92"/>
+
+  <!-- 5. Blazing Tail Tip Feather (continuous extension of the swirl, no step!) -->
+  <path d="
+    M 108 22
+    C 113 30, 117 42, 116 55
+    C 112 48, 105 43, 97 41
+    C 99 33, 103 27, 108 22
+    Z
+  " fill="url(#pod-tip)"/>
+  <path d="
+    M 108 25
+    C 111 31, 113 39, 113 48
+    C 109 43, 105 40, 100 39
+    C 102 33, 104 29, 108 25
+    Z
+  " fill="#fffbeb" opacity="0.72"/>
+
+  <!-- 6. Back Ear (sharp & perked) -->
+  <path d="M 48 27 L 59 10 L 66 29 Z" fill="#f43f5e"/>
+  <path d="M 52 26 L 58.5 15 L 62.5 27.5 Z" fill="#fde047" opacity="0.9"/>
+
+  <!-- 7. Seamless Fox Head + Flowing Neck curving into the body -->
+  <path d="
+    M 30 13
+    L 45 25
+    C 54 23, 64 25, 72 30
+    L 84 39.5
+    C 86 41.2, 85.5 44.5, 82.5 45.5
+    L 67 49.5
+    C 58 52, 51 59, 48 69
+    C 44 79, 46 89, 53 95
+    C 34 90, 20 75, 19 56
+    C 18 40, 22 25, 30 13
+    Z
+  " fill="url(#pod-head)"/>
+
+  <!-- Front Ear Crisp Bright Inner Facet -->
+  <path d="M 31 15 L 41 26.5 L 33 32 C 29 26.5, 29 20, 31 15 Z" fill="#fffbeb" opacity="0.88"/>
+
+  <!-- Sleek Curved Cheek & Muzzle Flash -->
+  <path d="
+    M 45 47.5
+    C 55 41.5, 68 39.5, 82.5 42.2
+    C 84.5 42.6, 84.5 44.8, 82 45.6
+    L 66.5 49.6
+    C 58.5 51.6, 51.5 52.2, 45 50.5
+    C 43.2 50, 43.4 48.4, 45 47.5
+    Z
+  " fill="url(#pod-muzzle)"/>
+
+  <!-- Sharp Obsidian Nose -->
+  <path d="M 79.5 40.3 L 85.2 42.6 L 80.5 45.6 Z" fill="#17113b"/>
+
+  <!-- Expressive Sleek Almond Cyber-Eye (confident sly fox look + glowing cyan iris + white spark) -->
+  <path d="
+    M 49.5 37.5
+    C 53.5 34.8, 59.5 35.8, 63 39.8
+    C 58.8 41.5, 53 40.8, 49.5 37.5
+    Z
+  " fill="#17113b"/>
+  <ellipse cx="56.5" cy="38.2" rx="3.1" ry="1.8" transform="rotate(14 56.5 38.2)" fill="#38bdf8"/>
+  <circle cx="55.3" cy="37.4" r="0.95" fill="#ffffff"/>
+
+  <!-- Subtle flowing neck contour connecting cheek down into body curve -->
+  <path d="
+    M 20 56
+    C 22 76, 35 90, 53 95
+    C 39 87, 30 74, 26 57
+    C 23 55, 21 55, 20 56
+    Z
+  " fill="#db2777" opacity="0.42"/>
+
+  <!-- Orbiting Energy Sparks (signature playful Pod detail) -->
+  <circle cx="88" cy="22" r="3.2" fill="#38bdf8"/>
+  <circle cx="96" cy="17" r="1.8" fill="#fde047"/>
 </svg>

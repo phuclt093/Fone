@@ -24,8 +24,9 @@ from fone_browser.url_utils import display_host, is_internal_url, normalize_inpu
 
 class TestUrlUtils(unittest.TestCase):
     def test_normalize_domain_and_urls(self) -> None:
-        self.assertEqual(normalize_input(""), "fone://newtab")
-        self.assertEqual(normalize_input("fone://newtab"), "fone://newtab")
+        self.assertEqual(normalize_input(""), "pod://newtab")
+        self.assertEqual(normalize_input("pod://newtab"), "pod://newtab")
+        self.assertEqual(normalize_input("fone://newtab"), "pod://newtab")
         self.assertEqual(normalize_input("https://github.com/phuclt093"), "https://github.com/phuclt093")
         self.assertEqual(normalize_input("vnexpress.net"), "https://vnexpress.net")
         self.assertEqual(normalize_input("localhost:3000/test"), "http://localhost:3000/test")
@@ -39,8 +40,12 @@ class TestUrlUtils(unittest.TestCase):
 
     def test_display_host_and_internal(self) -> None:
         self.assertEqual(display_host("https://www.github.com/abc"), "github.com")
+        self.assertEqual(display_host("pod://newtab"), "Tab mới")
+        self.assertEqual(display_host("pod://settings"), "Cài đặt")
         self.assertEqual(display_host("fone://newtab"), "Tab mới")
         self.assertEqual(display_host("fone://settings"), "Cài đặt")
+        self.assertTrue(is_internal_url("pod://newtab"))
+        self.assertTrue(is_internal_url("pod://settings"))
         self.assertTrue(is_internal_url("fone://newtab"))
         self.assertTrue(is_internal_url("fone://settings"))
         self.assertFalse(is_internal_url("https://example.com"))
@@ -129,7 +134,7 @@ class TestAdBlockAndRamAndStartPage(unittest.TestCase):
             show_ram=True,
         )
         self.assertIn("<!doctype html>", html_doc)
-        self.assertIn("Fone", html_doc)
+        self.assertIn("Pod", html_doc)
         self.assertIn("92 MB", html_doc)
         self.assertIn("OffitPod", html_doc)
 
@@ -146,7 +151,7 @@ class TestAdBlockAndRamAndStartPage(unittest.TestCase):
     def test_settings_page_renders_html(self) -> None:
         doc = render_settings_html(DEFAULT_CONFIG, ram_mb=140.0, tab_count=3, hibernated_count=1)
         self.assertIn("<!DOCTYPE html>", doc)
-        self.assertIn("Cài đặt Fone", doc)
+        self.assertIn("Cài đặt Pod", doc)
         self.assertIn("foneSettings", doc)
         self.assertIn("140 MB", doc)
 
