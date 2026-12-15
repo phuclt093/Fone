@@ -44,6 +44,7 @@ from .dubbing import (  # noqa: E402
 )
 from .dubbing_js import build_dubbing_controller_js  # noqa: E402
 from .live_asr import LiveAudioDubber, check_asr_status, install_offline_asr_async  # noqa: E402
+from .pip_helper import PIP_TRACKER_JS, compute_pip_geometry  # noqa: E402
 from .ram_monitor import lower_child_priorities, measure_browser_memory  # noqa: E402
 from .settings_page import render_settings_html  # noqa: E402
 from .start_page import render_newtab_html  # noqa: E402
@@ -228,6 +229,101 @@ _TAB_DROP_TARGETS = [_TE_TAB, _TE_BM, _TE_MOZ, _TE_URI, _TE_UTF8, _TE_TXT]
 _URL_DROP_TARGETS = [_TE_BM, _TE_MOZ, _TE_URI, _TE_UTF8, _TE_TXT]
 
 
+class PodPiPWindow(Gtk.Window):
+    """Cửa sổ nổi Hình trong hình (Picture-in-Picture) Always-on-Top cho Pod Browser trên Linux."""
+
+    def __init__(self, tab: "BrowserTab", title: str = "Hình trong hình") -> None:
+        super().__init__(type=Gtk.WindowType.TOPLEVEL)
+        self.tab = tab
+        self.set_title(f"{title} — Pod PiP")
+        self.set_keep_above(True)
+        self.set_resizable(True)
+        self.set_decorated(False)
+        self.set_type_hint(Gdk.WindowTypeHint.UTILITY)
+        self.set_skip_taskbar_hint(False)
+        self.get_style_context().add_class("fone-pip-window")
+        self.stick()
+
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self.add(outer)
+
+        # Thanh điều khiển PiP siêu gọn 32px (kéo để di chuyển cửa sổ)
+        drag_ev = Gtk.EventBox()
+        drag_ev.set_visible_window(True)
+        drag_ev.get_style_context().add_class("fone-pip-bar")
+        drag_ev.connect("button-press-event", self._on_bar_press)
+
+        bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        bar.set_margin_start(8)
+        bar.set_margin_end(6)
+        bar.set_margin_top(3)
+        bar.set_margin_bottom(3)
+        drag_ev.add(bar)
+
+        self.title_lbl = Gtk.Label(label=title or "Hình trong hình")
+        self.title_lbl.set_ellipsize(Pango.EllipsizeMode.END)
+        self.title_lbl.set_xalign(0.0)
+        self.title_lbl.set_width_chars(6)
+        self.title_lbl.get_style_context().add_class("fone-pip-title")
+        bar.pack_start(self.title_lbl, True, True, 0)
+
+        def _mk_btn(lbl: str, tip: str, cb) -> Gtk.Button:
+            b = Gtk.Button(label=lbl)
+            b.set_relief(Gtk.ReliefStyle.NONE)
+            b.set_can_focus(False)
+            b.set_tooltip_text(tip)
+            b.get_style_context().add_class("fone-pip-btn")
+            b.connect("clicked", lambda _w: cb())
+            bar.pack_start(b, False, False, 0)
+            return b
+
+        self.btn_back10 = _mk_btn("↺", "Tua lùi 10 giây", lambda: self.tab.send_pip_command("seekBack"))
+        self.btn_play = _mk_btn("⏸", "Phát / Tạm dừng", lambda: self.tab.send_pip_command("togglePlay"))
+        self.btn_fwd10 = _mk_btn("↻", "Tua tới 10 giây", lambda: self.tab.send_pip_command("seekForward"))
+        self.btn_mute = _mk_btn("🔊", "Tắt / Bật tiếng", lambda: self.tab.send_pip_command("toggleMute"))
+        self.btn_return = _mk_btn("↩", "Đưa video về tab gốc", lambda: self.tab.exit_pip(restore_focus=True))
+        self.btn_close = _mk_btn("✕", "Đóng Hình trong hình", lambda: self.tab.exit_pip(restore_focus=False))
+        self.btn_close.get_style_context().add_class("fone-pip-close")
+
+        outer.pack_start(drag_ev, False, False, 0)
+
+        self.content_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self.content_box.get_style_context().add_class("fone-pip-stage")
+        outer.pack_start(self.content_box, True, True, 0)
+
+        self.connect("delete-event", self._on_delete_event)
+        self.connect("key-press-event", self._on_key_press)
+
+    def _on_bar_press(self, _widget: Gtk.Widget, event: Gdk.EventButton) -> bool:
+        if event.button == 1 and event.type == Gdk.EventType.BUTTON_PRESS:
+            self.begin_move_drag(event.button, int(event.x_root), int(event.y_root), event.time)
+            return True
+        if event.button == 1 and event.type == Gdk.EventType._2BUTTON_PRESS:
+            self.tab.exit_pip(restore_focus=True)
+            return True
+        return False
+
+    def _on_key_press(self, _w: Gtk.Widget, event: Gdk.EventKey) -> bool:
+        if event.keyval == Gdk.KEY_Escape:
+            self.tab.exit_pip(restore_focus=False)
+            return True
+        if event.keyval == Gdk.KEY_space:
+            self.tab.send_pip_command("togglePlay")
+            return True
+        return False
+
+    def _on_delete_event(self, _w: Gtk.Widget, _ev) -> bool:
+        self.tab.exit_pip(restore_focus=False)
+        return True
+
+    def sync_controls(self, paused: bool, muted: bool, title: str = "") -> None:
+        self.btn_play.set_label("▶" if paused else "⏸")
+        self.btn_mute.set_label("🔇" if muted else "🔊")
+        if title:
+            self.title_lbl.set_text(title)
+            self.set_title(f"{title} — Pod PiP")
+
+
 class BrowserTab:
     """Một tab trong Fone — hỗ trợ ngủ đông (giải phóng hoàn toàn WebView khỏi RAM) & đánh thức tức thì."""
 
@@ -278,6 +374,11 @@ class BrowserTab:
         self.container = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.webview: Optional[WebKit2.WebView] = None
         self.placeholder: Optional[Gtk.Widget] = None
+
+        # Trạng thái Hình trong hình (Picture-in-Picture)
+        self.has_video: bool = False
+        self.pip_window: Optional[PodPiPWindow] = None
+        self.pip_placeholder: Optional[Gtk.Widget] = None
 
         # Nút tab kiểu Proton Floating Pill đồng đều chuẩn Firefox (210x32)
         self.tab_widget = Gtk.EventBox()
@@ -461,9 +562,26 @@ class BrowserTab:
             except Exception:
                 pass
             try:
+                ucm.register_script_message_handler("podPip")
+                ucm.connect("script-message-received::podPip", self._on_pip_message)
+            except Exception:
+                pass
+            try:
                 ucm.add_script(
                     WebKit2.UserScript.new(
                         _DARK_FORM_CONTROLS_JS,
+                        WebKit2.UserContentInjectedFrames.ALL_FRAMES,
+                        WebKit2.UserScriptInjectionTime.END,
+                        None,
+                        None,
+                    )
+                )
+            except Exception:
+                pass
+            try:
+                ucm.add_script(
+                    WebKit2.UserScript.new(
+                        PIP_TRACKER_JS,
                         WebKit2.UserContentInjectedFrames.ALL_FRAMES,
                         WebKit2.UserScriptInjectionTime.END,
                         None,
@@ -1056,7 +1174,7 @@ class BrowserTab:
         self.container.pack_start(box, True, True, 0)
 
     def hibernate(self) -> bool:
-        if self.hibernated or self.webview is None:
+        if self.hibernated or self.webview is None or self.pip_window is not None:
             return False
         if self.window.current_tab() is self:
             return False
@@ -1082,6 +1200,9 @@ class BrowserTab:
 
     def load_url(self, raw_url: str) -> None:
         self.url = raw_url or "pod://newtab"
+        self.has_video = False
+        if self.pip_window is not None and is_internal_url(self.url):
+            self.exit_pip(restore_focus=False)
         self.last_active_at = time.monotonic()
         if self.hibernated or self.webview is None:
             self._create_webview()
@@ -1129,10 +1250,18 @@ class BrowserTab:
                 self.close_btn.hide()
 
     def update_tab_label(self) -> None:
-        text = self.title or display_host(self.url)
+        base_title = self.title or display_host(self.url)
+        text = f"📺 {base_title}" if self.pip_window is not None else base_title
         self.tab_label.set_text(text)
-        state_hint = " (Ngủ đông)" if self.hibernated else (" (Siêu nhẹ)" if self.lite_mode else "")
-        self.tab_widget.set_tooltip_text(f"{text}{state_hint}\n{self.url}")
+        if self.pip_window is not None:
+            state_hint = " (Hình trong hình)"
+        elif self.hibernated:
+            state_hint = " (Ngủ đông)"
+        elif self.lite_mode:
+            state_hint = " (Siêu nhẹ)"
+        else:
+            state_hint = ""
+        self.tab_widget.set_tooltip_text(f"{base_title}{state_hint}\n{self.url}")
         sc = self.tab_widget.get_style_context()
         if self.hibernated:
             sc.add_class("hibernated")
@@ -1200,6 +1329,163 @@ class BrowserTab:
         else:
             self.window.hide_floating_hint()
 
+    def _on_pip_message(self, _ucm, js_result) -> None:
+        try:
+            val = js_result.get_js_value()
+            raw = val.to_string() if val is not None else ""
+            msg = json.loads(raw) if raw else None
+        except Exception:
+            return
+        if not isinstance(msg, dict):
+            return
+        mtype = msg.get("type")
+        if mtype == "presence":
+            self.has_video = bool(msg.get("hasVideo"))
+        elif mtype == "entered":
+            if msg.get("ok"):
+                self._enter_pip_window(
+                    video_w=int(msg.get("width") or 16),
+                    video_h=int(msg.get("height") or 9),
+                    paused=bool(msg.get("paused")),
+                    muted=bool(msg.get("muted")),
+                    title=str(msg.get("title") or self.title or "Hình trong hình"),
+                )
+            else:
+                self.window.show_floating_hint("Không tìm thấy video đang phát trên trang này để bật Hình trong hình.")
+        elif mtype == "state" and self.pip_window is not None:
+            self.pip_window.sync_controls(
+                paused=bool(msg.get("paused")),
+                muted=bool(msg.get("muted")),
+                title=str(msg.get("title") or self.title or ""),
+            )
+
+    def toggle_pip(self) -> None:
+        if self.pip_window is not None:
+            self.exit_pip(restore_focus=True)
+            return
+        if self.hibernated or self.webview is None or is_internal_url(self.url):
+            self.window.show_floating_hint("Không có video nào trên tab này để mở Hình trong hình.")
+            return
+        try:
+            self.webview.run_javascript(
+                "window.__podPipEnter && window.__podPipEnter();",
+                None,
+                None,
+                None,
+            )
+        except Exception:
+            pass
+
+    def send_pip_command(self, cmd: str) -> None:
+        if self.webview is None:
+            return
+        try:
+            self.webview.run_javascript(
+                f"window.__podPipCmd && window.__podPipCmd({json.dumps(cmd)});",
+                None,
+                None,
+                None,
+            )
+        except Exception:
+            pass
+
+    def _enter_pip_window(
+        self,
+        video_w: int = 16,
+        video_h: int = 9,
+        paused: bool = False,
+        muted: bool = False,
+        title: str = "",
+    ) -> None:
+        if self.webview is None or self.pip_window is not None:
+            return
+        # Đảm bảo chỉ có 1 cửa sổ PiP đang hoạt động cùng lúc trong cửa sổ trình duyệt
+        for other in list(self.window.tabs):
+            if other is not self and other.pip_window is not None:
+                other.exit_pip(restore_focus=False)
+
+        wv = self.webview
+        if wv.get_parent() is self.container:
+            self.container.remove(wv)
+
+        # Tạo màn hình thay thế trong tab gốc
+        ph = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        ph.set_valign(Gtk.Align.CENTER)
+        ph.set_halign(Gtk.Align.CENTER)
+        ph.get_style_context().add_class("fone-hibernated-box")
+        lbl_ic = Gtk.Label(label="📺")
+        lbl_ic.set_markup("<span size='xx-large'>📺</span>")
+        lbl_t = Gtk.Label()
+        lbl_t.set_markup("<b>Video đang phát ở chế độ Hình trong hình (Picture-in-Picture)</b>")
+        lbl_s = Gtk.Label(label="Bạn có thể chuyển sang tab khác hoặc ứng dụng khác mà video vẫn luôn nổi trên màn hình.")
+        lbl_s.set_line_wrap(True)
+        btn_back = Gtk.Button(label="↩ Đưa video về tab này")
+        btn_back.get_style_context().add_class("fone-pop-primary")
+        btn_back.set_halign(Gtk.Align.CENTER)
+        btn_back.connect("clicked", lambda _b: self.exit_pip(restore_focus=True))
+        ph.pack_start(lbl_ic, False, False, 0)
+        ph.pack_start(lbl_t, False, False, 0)
+        ph.pack_start(lbl_s, False, False, 0)
+        ph.pack_start(btn_back, False, False, 6)
+        ph.show_all()
+        self.pip_placeholder = ph
+        self.container.pack_start(ph, True, True, 0)
+
+        # Tính vị trí góc dưới phải màn hình hiện tại
+        sw, sh = 1920, 1080
+        try:
+            disp = self.window.get_display()
+            gdk_win = self.window.get_window()
+            mon = disp.get_monitor_at_window(gdk_win) if (disp and gdk_win) else None
+            if mon is not None:
+                geo = mon.get_geometry()
+                sw, sh = geo.width, geo.height
+        except Exception:
+            pass
+        w, h, x, y = compute_pip_geometry(video_w, video_h, screen_w=sw, screen_h=sh)
+
+        pip = PodPiPWindow(self, title=title or self.title)
+        pip.set_default_size(w, h)
+        pip.resize(w, h)
+        pip.move(x, y)
+        pip.content_box.pack_start(wv, True, True, 0)
+        pip.sync_controls(paused=paused, muted=muted, title=title or self.title)
+        pip.show_all()
+        pip.present()
+        self.pip_window = pip
+        self.update_tab_label()
+        self.window.show_floating_hint("Đã bật Hình trong hình (PiP) — nhấn ↩ hoặc Esc để quay về tab.", 3200)
+
+    def exit_pip(self, restore_focus: bool = False) -> None:
+        pip = self.pip_window
+        if pip is None:
+            return
+        self.pip_window = None
+        wv = self.webview
+        if wv is not None:
+            try:
+                wv.run_javascript("window.__podPipExit && window.__podPipExit();", None, None, None)
+            except Exception:
+                pass
+            if wv.get_parent() is pip.content_box:
+                pip.content_box.remove(wv)
+        if self.pip_placeholder is not None:
+            if self.pip_placeholder.get_parent() is self.container:
+                self.container.remove(self.pip_placeholder)
+            self.pip_placeholder.destroy()
+            self.pip_placeholder = None
+        if wv is not None and wv.get_parent() is None:
+            self.container.pack_start(wv, True, True, 0)
+            wv.show()
+        try:
+            pip.destroy()
+        except Exception:
+            pass
+        self.update_tab_label()
+        if restore_focus and self in self.window.tabs:
+            self.window.select_tab(self)
+            self.window.present()
+
     def _on_webview_context_menu(
         self,
         wv: WebKit2.WebView,
@@ -1221,6 +1507,13 @@ class BrowserTab:
             return WebKit2.ContextMenuItem.new_from_stock_action_with_label(stock_act, label)
 
         has_specific = False
+
+        # 0. Nếu đang mở Hình trong hình (PiP), ưu tiên hiện nút quay về tab ngay đầu menu
+        if self.pip_window is not None:
+            has_specific = True
+            menu.append(make_custom_item("↩ Đưa video về tab (Tắt Hình trong hình)", lambda: self.exit_pip(restore_focus=True)))
+            menu.append(make_custom_item("⏯ Phát / Tạm dừng video", lambda: self.send_pip_command("togglePlay")))
+            menu.append(make_custom_item("🔇 Tắt / Bật tiếng video", lambda: self.send_pip_command("toggleMute")))
 
         # 1. Liên kết
         if hit.context_is_link():
@@ -1270,14 +1563,22 @@ class BrowserTab:
                 )
             )
 
-        # 5. Video / Audio
+        # 5. Video / Audio (hoặc vùng overlay trên trang có video như YouTube/Facebook/TikTok)
         if hit.context_is_media():
             if has_specific:
                 menu.append(WebKit2.ContextMenuItem.new_separator())
             has_specific = True
+            if self.pip_window is None:
+                menu.append(make_custom_item("📺 Hình trong hình (Picture-in-Picture)", self.toggle_pip))
             menu.append(make_stock(WebKit2.ContextMenuAction.TOGGLE_MEDIA_CONTROLS, "Hiện / Ẩn thanh điều khiển"))
             menu.append(make_stock(WebKit2.ContextMenuAction.MEDIA_MUTE, "Tắt / Bật tiếng"))
             menu.append(make_stock(WebKit2.ContextMenuAction.ENTER_VIDEO_FULLSCREEN, "Toàn màn hình video"))
+        elif self.has_video and self.pip_window is None and not is_internal_url(self.url):
+            if has_specific:
+                menu.append(WebKit2.ContextMenuItem.new_separator())
+            menu.append(make_custom_item("📺 Hình trong hình (Picture-in-Picture)", self.toggle_pip))
+            if not has_specific:
+                menu.append(WebKit2.ContextMenuItem.new_separator())
 
         # 6. Menu trang tổng quát (khi chuột phải vùng trống của trang)
         if not has_specific:
@@ -2154,6 +2455,11 @@ class FoneWindow(Gtk.ApplicationWindow):
         if ctrl and not shift and key in (Gdk.KEY_p, Gdk.KEY_P):
             self._print_current_page()
             return True
+        if ctrl and shift and key in (Gdk.KEY_p, Gdk.KEY_P, Gdk.KEY_bracketright, Gdk.KEY_braceright):
+            tab = self.current_tab()
+            if tab:
+                tab.toggle_pip()
+            return True
         if ctrl and shift and key in (Gdk.KEY_i, Gdk.KEY_I):
             tab = self.current_tab()
             if tab and tab.webview:
@@ -2253,6 +2559,8 @@ class FoneWindow(Gtk.ApplicationWindow):
             self.closed_tabs.append({"url": tab.url, "title": tab.title})
             self.closed_tabs = self.closed_tabs[-20:]
         tab.stop_dubbing()
+        if tab.pip_window is not None:
+            tab.exit_pip(restore_focus=False)
         if tab.webview is not None:
             tab.webview.stop_loading()
             tab.webview.destroy()
@@ -2880,7 +3188,11 @@ class FoneWindow(Gtk.ApplicationWindow):
         if not is_internal_url(tab.url):
             add_mi("Sao chép địa chỉ tab", lambda: self.copy_to_clipboard(tab.url, "Đã sao chép địa chỉ tab."))
             add_mi("Đánh dấu tab này", lambda: self.add_bookmark_direct(tab.url, tab.title))
-        if tab is not self.current_tab() and not tab.hibernated:
+        if tab.pip_window is not None:
+            add_mi("↩ Đưa video về tab (Tắt Hình trong hình)", lambda: tab.exit_pip(restore_focus=True))
+        elif tab.has_video and not tab.hibernated and not is_internal_url(tab.url):
+            add_mi("📺 Hình trong hình (Picture-in-Picture)", lambda: tab.toggle_pip())
+        if tab is not self.current_tab() and not tab.hibernated and tab.pip_window is None:
             add_mi("Ngủ đông tab này (tiết kiệm RAM)", lambda: (tab.hibernate(), self.show_floating_hint("Đã ngủ đông tab nền.")))
         menu.append(Gtk.SeparatorMenuItem())
 
@@ -4513,6 +4825,8 @@ class FoneWindow(Gtk.ApplicationWindow):
         # Chủ động dừng và hủy mọi WebView trước khi đóng cửa sổ để giải phóng sạch tiến trình WebKit & DMABuf
         for tab in list(self.tabs):
             tab.stop_dubbing()
+            if tab.pip_window is not None:
+                tab.exit_pip(restore_focus=False)
             if tab.webview is not None:
                 try:
                     tab.webview.stop_loading()

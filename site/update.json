@@ -1,21 +1,21 @@
 {
-  "version": "0.2.4",
-  "tag_name": "v0.2.4",
-  "html_url": "https://github.com/phuclt093/Fone/releases/tag/v0.2.4",
-  "notes": "Tối ưu mượt mà Lồng tiếng tiếng Việt nhanh gấp 7 lần: nạp đệm cuộn trước 16 đoạn hội thoại song song 3 luồng (cache 85 đoạn trong tab, tự nhảy theo vị trí tua), gộp thoại ngắn liền mạch tự nhiên, và thêm Circuit Breaker 3.2s chống đứng khi Edge TTS nghẽn.",
-  "published_at": "2026-12-15T09:21:40Z",
+  "version": "0.2.5",
+  "tag_name": "v0.2.5",
+  "html_url": "https://github.com/phuclt093/Fone/releases/tag/v0.2.5",
+  "notes": "Tích hợp chế độ Hình trong hình (Picture-in-Picture) ngay trong menu chuột phải trang web, video và thanh tab trên cả Linux (cửa sổ nổi Always-on-Top không tải lại video, hỗ trợ thanh điều khiển -10s/Play/+10s/Mute/Quay về tab) và Windows WebView2 (hỗ trợ phím tắt Ctrl+Shift+P).",
+  "published_at": "2026-12-15T09:44:00Z",
   "assets": [
     {
-      "name": "Pod-Setup-0.2.4.exe",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.2.4/Pod-Setup-0.2.4.exe"
+      "name": "Pod-Setup-0.2.5.exe",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.2.5/Pod-Setup-0.2.5.exe"
     },
     {
-      "name": "Pod-Portable-0.2.4-win64.zip",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.2.4/Pod-Portable-0.2.4-win64.zip"
+      "name": "Pod-Portable-0.2.5-win64.zip",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.2.5/Pod-Portable-0.2.5-win64.zip"
     },
     {
-      "name": "pod_0.2.4_amd64.deb",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.2.4/pod_0.2.4_amd64.deb"
+      "name": "pod_0.2.5_amd64.deb",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.2.5/pod_0.2.5_amd64.deb"
     }
   ]
 }

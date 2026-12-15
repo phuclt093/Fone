@@ -396,6 +396,24 @@ class TestVietnameseDubbingAndAsr(unittest.TestCase):
         self.assertEqual(len(xml_cues), 1)
         self.assertEqual(xml_cues[0].text, "Xin chào Hogwarts!")
 
+    def test_pip_geometry_and_tracker_js(self) -> None:
+        from fone_browser.pip_helper import PIP_TRACKER_JS, compute_pip_geometry
+
+        w, h, x, y = compute_pip_geometry(1920, 1080, screen_w=1920, screen_h=1080, default_width=480)
+        self.assertEqual(w, 480)
+        self.assertEqual(h, 302)  # 270 + 32px control bar
+        self.assertGreater(x, 1200)
+        self.assertGreater(y, 650)
+
+        # Video dọc (TikTok / Shorts 9:16) không bị phình quá cao
+        w2, h2, _, _ = compute_pip_geometry(1080, 1920, screen_w=1920, screen_h=1080)
+        self.assertLessEqual(h2, 452)
+        self.assertGreaterEqual(w2, 240)
+
+        self.assertIn("__podPipEnter", PIP_TRACKER_JS)
+        self.assertIn("__podPipExit", PIP_TRACKER_JS)
+        self.assertIn("__podPipCmd", PIP_TRACKER_JS)
+
 
 if __name__ == "__main__":
     unittest.main()

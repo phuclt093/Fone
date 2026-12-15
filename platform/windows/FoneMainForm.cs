@@ -1529,6 +1529,10 @@ namespace FoneBrowser
             {
                 m.Items.Add("Sao chép địa chỉ tab", null, (s, e) => CopyText(tab.Url, "Đã sao chép địa chỉ tab."));
                 m.Items.Add("Đánh dấu tab này", null, (s, e) => AddBookmarkDirect(tab.Url, tab.Title));
+                if (!tab.Hibernated && tab.View?.CoreWebView2 != null)
+                {
+                    m.Items.Add("📺 Hình trong hình (Picture-in-Picture)", null, async (s, e) => await TogglePictureInPictureAsync(tab));
+                }
             }
             if (tab != _activeTab && !tab.Hibernated && !UrlUtils.IsInternalUrl(tab.Url))
             {
@@ -1666,16 +1670,93 @@ namespace FoneBrowser
                 AddSep();
             }
 
+            if (target.Kind == CoreWebView2ContextMenuTargetKind.Video)
+            {
+                AddCustom("📺 Hình trong hình (Picture-in-Picture)", async () => await TogglePictureInPictureAsync(tab));
+                AddSep();
+            }
+
             if (!target.HasLinkUri && !target.IsEditable && !target.HasSelection && target.Kind == CoreWebView2ContextMenuTargetKind.Page)
             {
                 if (!UrlUtils.IsInternalUrl(tab.Url))
                 {
+                    AddCustom("📺 Hình trong hình (Picture-in-Picture)", async () => await TogglePictureInPictureAsync(tab));
                     string bmLbl = _bookmarkUrls.Contains(tab.Url) ? "Bỏ đánh dấu trang này" : "Đánh dấu trang này (Ctrl+D)";
                     AddCustom(bmLbl, ToggleBookmark);
                     AddCustom("Sao chép địa chỉ trang", () => CopyText(tab.Url, "Đã sao chép địa chỉ trang."));
                 }
                 AddCustom("In / Xuất PDF… (Ctrl+P)", PrintCurrentPage);
                 AddSep();
+            }
+        }
+
+        private async Task TogglePictureInPictureAsync(BrowserTab tab)
+        {
+            var core = tab?.View?.CoreWebView2;
+            if (core == null || UrlUtils.IsInternalUrl(tab.Url))
+            {
+                ShowToast("Không có video nào trên tab này để bật Hình trong hình.");
+                return;
+            }
+            const string js = @"(async function(){
+                try {
+                    if (document.pictureInPictureElement) {
+                        await document.exitPictureInPicture();
+                        return 'exited';
+                    }
+                    var vids = Array.from(document.querySelectorAll('video'));
+                    try {
+                        var iframes = document.querySelectorAll('iframe');
+                        for (var i = 0; i < iframes.length; i++) {
+                            try {
+                                var d = iframes[i].contentDocument;
+                                if (d) vids = vids.concat(Array.from(d.querySelectorAll('video')));
+                            } catch (e) {}
+                        }
+                    } catch (e) {}
+                    vids = vids.filter(function(v){
+                        var r = v.getBoundingClientRect();
+                        return r.width >= 32 && r.height >= 24 && (v.readyState >= 1 || !v.paused || v.currentSrc || v.src);
+                    });
+                    if (!vids.length) return 'no_video';
+                    vids.sort(function(a, b){
+                        var ap = (!a.paused && !a.ended) ? 1 : 0;
+                        var bp = (!b.paused && !b.ended) ? 1 : 0;
+                        if (ap !== bp) return bp - ap;
+                        var ra = a.getBoundingClientRect();
+                        var rb = b.getBoundingClientRect();
+                        return (rb.width * rb.height) - (ra.width * ra.height);
+                    });
+                    var v = vids[0];
+                    v.removeAttribute('disablepictureinpicture');
+                    v.disablePictureInPicture = false;
+                    await v.requestPictureInPicture();
+                    return 'entered';
+                } catch (err) {
+                    return 'error:' + (err && err.message ? err.message : String(err));
+                }
+            })()";
+            try
+            {
+                var serializer = new JavaScriptSerializer();
+                string payload = serializer.Serialize(new Dictionary<string, object>
+                {
+                    { "expression", js },
+                    { "userGesture", true },
+                    { "awaitPromise", true },
+                    { "returnByValue", true }
+                });
+                string raw = await core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", payload);
+                if (!string.IsNullOrEmpty(raw))
+                {
+                    if (raw.Contains("\"entered\"")) ShowToast("Đã bật Hình trong hình (Picture-in-Picture).");
+                    else if (raw.Contains("\"exited\"")) ShowToast("Đã đóng Hình trong hình.");
+                    else if (raw.Contains("\"no_video\"")) ShowToast("Không tìm thấy video đang phát trên trang này.");
+                }
+            }
+            catch (Exception ex)
+            {
+                ShowToast("Không mở được Hình trong hình: " + ex.Message, 3200);
             }
         }
 
@@ -3014,6 +3095,11 @@ namespace FoneBrowser
             if (ctrl && !shift && !alt && code == Keys.H) { BeginInvoke(new Action(() => ToggleSidebarPanel("history"))); return true; }
             if (ctrl && shift && !alt && code == Keys.H) { BeginInvoke(new Action(() => HibernateBackgroundTabs(notify: true))); return true; }
             if (ctrl && !shift && !alt && code == Keys.P) { BeginInvoke(new Action(PrintCurrentPage)); return true; }
+            if (ctrl && shift && !alt && (code == Keys.P || code == Keys.Oem6))
+            {
+                BeginInvoke(new Action(async () => await TogglePictureInPictureAsync(_activeTab)));
+                return true;
+            }
             if (ctrl && shift && !alt && code == Keys.N) { BeginInvoke(new Action(() => _app.OpenNewWindow(isPrivate: true))); return true; }
             if ((ctrl && shift && !alt && code == Keys.I) || (!ctrl && !alt && code == Keys.F12)) { BeginInvoke(new Action(OpenDevTools)); return true; }
             if (!ctrl && !alt && code == Keys.F11) { BeginInvoke(new Action(ToggleFullscreen)); return true; }
