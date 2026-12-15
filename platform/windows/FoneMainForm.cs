@@ -38,7 +38,7 @@ namespace FoneBrowser
                     Assembly.GetExecutingAssembly().GetName().Version.Major,
                     Assembly.GetExecutingAssembly().GetName().Version.Minor,
                     Assembly.GetExecutingAssembly().GetName().Version.Build)
-                : "0.2.2";
+                : "0.2.3";
 
         private readonly FoneAppContext _app;
         private readonly FoneConfig _config;
@@ -2525,6 +2525,35 @@ namespace FoneBrowser
                 {
                     string detail = msg.ContainsKey("detail") ? Convert.ToString(msg["detail"]) : "";
                     if (!string.IsNullOrEmpty(detail)) SetTabDubStatus(tab, detail);
+                }
+                else if (mtype == "fetch_youtube")
+                {
+                    string ytId = msg.ContainsKey("videoId") ? Convert.ToString(msg["videoId"]) : "";
+                    double curTime = msg.ContainsKey("currentTime") ? Convert.ToDouble(msg["currentTime"]) : 0.0;
+                    SetTabDubStatus(tab, "Đang tải phụ đề chuẩn YouTube (ưu tiên bản tiếng Việt gốc)…");
+                    var fetched = await DubbingService.FetchYoutubeCaptionsAsync(ytId);
+                    if (!tab.DubEnabled || (!string.IsNullOrEmpty(videoKey) && videoKey != tab.DubVideoKey)) return;
+                    if (string.IsNullOrEmpty(fetched.Item1) || string.IsNullOrEmpty(fetched.Item2))
+                    {
+                        string fb = ser.Serialize(new { videoKey });
+                        if (tab.View?.CoreWebView2 != null)
+                            await tab.View.CoreWebView2.ExecuteScriptAsync($"if(window.__podDub){{window.__podDub.onYouTubeFallbackDom({fb});}}");
+                        return;
+                    }
+                    var cues = await Task.Run(() => DubbingService.PrepareCuesAsync(fetched.Item1, fetched.Item2, fetched.Item3, curTime));
+                    if (!tab.DubEnabled || (!string.IsNullOrEmpty(videoKey) && videoKey != tab.DubVideoKey)) return;
+                    if (cues == null || cues.Count == 0)
+                    {
+                        string fb = ser.Serialize(new { videoKey });
+                        if (tab.View?.CoreWebView2 != null)
+                            await tab.View.CoreWebView2.ExecuteScriptAsync($"if(window.__podDub){{window.__podDub.onYouTubeFallbackDom({fb});}}");
+                        return;
+                    }
+                    bool isVi = (fetched.Item3 ?? "").StartsWith("vi", StringComparison.OrdinalIgnoreCase);
+                    SetTabDubStatus(tab, $"Đang lồng tiếng từ {(isVi ? "phụ đề gốc tiếng Việt" : "phụ đề YouTube")} ({cues.Count} câu · khớp 100%)");
+                    string payload = ser.Serialize(new { cues, videoKey });
+                    if (tab.View?.CoreWebView2 != null)
+                        await tab.View.CoreWebView2.ExecuteScriptAsync($"if(window.__podDub){{window.__podDub.onCuesReady({payload});}}");
                 }
                 else if (mtype == "captions")
                 {

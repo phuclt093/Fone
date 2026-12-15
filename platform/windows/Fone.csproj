@@ -9,7 +9,7 @@
     <RootNamespace>FoneBrowser</RootNamespace>
     <ApplicationIcon>fone.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.2.2</Version>
+    <Version>0.2.3</Version>
     <Product>Pod Browser</Product>
     <Description>Trình duyệt web siêu nhẹ, tối ưu RAM và tốc độ</Description>
   </PropertyGroup>

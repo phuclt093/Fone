@@ -594,10 +594,131 @@ namespace FoneBrowser
             return merged;
         }
 
-        public static async Task<List<SubtitleCue>> PrepareCuesAsync(string fmt, object raw, string lang)
+        public static List<SubtitleCue> ParseTimedTextXml(string xml)
+        {
+            var list = new List<SubtitleCue>();
+            if (string.IsNullOrWhiteSpace(xml)) return list;
+            foreach (Match m in Regex.Matches(xml, @"<p\b([^>]*)>(.*?)</p>", RegexOptions.Singleline | RegexOptions.IgnoreCase))
+            {
+                string attrs = m.Groups[1].Value;
+                var tm = Regex.Match(attrs, @"\bt=""(\d+)""");
+                if (!tm.Success) continue;
+                var dm = Regex.Match(attrs, @"\bd=""(\d+)""");
+                string txt = CleanCaptionText(m.Groups[2].Value);
+                if (string.IsNullOrEmpty(txt)) continue;
+                double start = double.Parse(tm.Groups[1].Value, CultureInfo.InvariantCulture) / 1000.0;
+                double dur = dm.Success ? double.Parse(dm.Groups[1].Value, CultureInfo.InvariantCulture) / 1000.0 : 2.2;
+                list.Add(new SubtitleCue { start = Math.Max(0, start), end = Math.Max(start + 0.25, start + Math.Max(0.3, dur)), text = txt });
+            }
+            if (list.Count > 0) return list;
+            foreach (Match m in Regex.Matches(xml, @"<text\b([^>]*)>(.*?)</text>", RegexOptions.Singleline | RegexOptions.IgnoreCase))
+            {
+                string attrs = m.Groups[1].Value;
+                var sm = Regex.Match(attrs, @"\bstart=""([\d.]+)""");
+                if (!sm.Success) continue;
+                var dm = Regex.Match(attrs, @"\bdur=""([\d.]+)""");
+                string txt = CleanCaptionText(m.Groups[2].Value);
+                if (string.IsNullOrEmpty(txt)) continue;
+                double start = double.Parse(sm.Groups[1].Value, CultureInfo.InvariantCulture);
+                double dur = dm.Success ? double.Parse(dm.Groups[1].Value, CultureInfo.InvariantCulture) : 2.2;
+                list.Add(new SubtitleCue { start = Math.Max(0, start), end = Math.Max(start + 0.25, start + Math.Max(0.3, dur)), text = txt });
+            }
+            return list;
+        }
+
+        public static async Task<Tuple<string, string, string>> FetchYoutubeCaptionsAsync(string videoId)
+        {
+            string vid = Regex.Replace(videoId ?? "", @"[^A-Za-z0-9_-]", "");
+            if (string.IsNullOrEmpty(vid)) return Tuple.Create("", "", "");
+
+            var clients = new[]
+            {
+                Tuple.Create("IOS", "20.10.4", "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"),
+                Tuple.Create("ANDROID", "20.10.38", "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip"),
+            };
+            var ser = new JavaScriptSerializer { MaxJsonLength = 32 * 1024 * 1024 };
+
+            foreach (var c in clients)
+            {
+                try
+                {
+                    string body = ser.Serialize(new
+                    {
+                        videoId = vid,
+                        context = new { client = new { clientName = c.Item1, clientVersion = c.Item2, hl = "vi", gl = "VN" } }
+                    });
+                    string respJson;
+                    using (var req = new HttpRequestMessage(HttpMethod.Post, "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"))
+                    {
+                        req.Content = new StringContent(body, Encoding.UTF8, "application/json");
+                        req.Headers.TryAddWithoutValidation("User-Agent", c.Item3);
+                        using (var resp = await Http.SendAsync(req))
+                        {
+                            if (!resp.IsSuccessStatusCode) continue;
+                            respJson = await resp.Content.ReadAsStringAsync();
+                        }
+                    }
+
+                    var root = ser.DeserializeObject(respJson) as Dictionary<string, object>;
+                    if (root == null || !root.ContainsKey("captions")) continue;
+                    var caps = root["captions"] as Dictionary<string, object>;
+                    var rend = caps != null && caps.ContainsKey("playerCaptionsTracklistRenderer") ? caps["playerCaptionsTracklistRenderer"] as Dictionary<string, object> : null;
+                    var tracksArr = rend != null && rend.ContainsKey("captionTracks") ? rend["captionTracks"] as object[] : null;
+                    if (tracksArr == null || tracksArr.Length == 0) continue;
+
+                    Dictionary<string, object> best = null;
+                    int bestRank = 99;
+                    foreach (var item in tracksArr)
+                    {
+                        if (!(item is Dictionary<string, object> tr)) continue;
+                        if (!tr.ContainsKey("baseUrl") || tr["baseUrl"] == null) continue;
+                        string lang = tr.ContainsKey("languageCode") ? Convert.ToString(tr["languageCode"]).ToLowerInvariant() : "";
+                        bool isAsr = tr.ContainsKey("kind") && string.Equals(Convert.ToString(tr["kind"]), "asr", StringComparison.OrdinalIgnoreCase);
+                        int rank = (lang.StartsWith("vi") && !isAsr) ? 0
+                            : lang.StartsWith("vi") ? 1
+                            : (lang.StartsWith("en") && !isAsr) ? 2
+                            : !isAsr ? 3
+                            : lang.StartsWith("en") ? 4 : 5;
+                        if (rank < bestRank) { bestRank = rank; best = tr; }
+                    }
+                    if (best == null) continue;
+
+                    string bu = Convert.ToString(best["baseUrl"]);
+                    string chosenLang = best.ContainsKey("languageCode") ? Convert.ToString(best["languageCode"]) : "auto";
+                    string sep = bu.Contains("?") ? "&" : "?";
+                    foreach (string fmtParam in new[] { "fmt=json3", "fmt=srv3", "" })
+                    {
+                        string u = string.IsNullOrEmpty(fmtParam) ? bu : (bu + sep + fmtParam);
+                        try
+                        {
+                            using (var creq = new HttpRequestMessage(HttpMethod.Get, u))
+                            {
+                                creq.Headers.TryAddWithoutValidation("User-Agent", c.Item3);
+                                using (var cresp = await Http.SendAsync(creq))
+                                {
+                                    if (!cresp.IsSuccessStatusCode) continue;
+                                    string raw = (await cresp.Content.ReadAsStringAsync()).Trim();
+                                    if (raw.Length < 40) continue;
+                                    if (raw.StartsWith("{") && raw.Contains("\"events\""))
+                                        return Tuple.Create("json3", raw, chosenLang);
+                                    if (raw.Contains("<timedtext") || raw.Contains("<transcript") || raw.Contains("<p ") || raw.Contains("<text "))
+                                        return Tuple.Create("xml", raw, chosenLang);
+                                }
+                            }
+                        }
+                        catch { }
+                    }
+                }
+                catch { }
+            }
+            return Tuple.Create("", "", "");
+        }
+
+        public static async Task<List<SubtitleCue>> PrepareCuesAsync(string fmt, object raw, string lang, double currentTime = 0.0)
         {
             List<SubtitleCue> parsed;
             if (fmt == "json3") parsed = ParseYoutubeJson3(Convert.ToString(raw));
+            else if (fmt == "xml") parsed = ParseTimedTextXml(Convert.ToString(raw));
             else if (fmt == "vtt") parsed = ParseWebVtt(Convert.ToString(raw));
             else if (fmt == "cues" && raw is object[] arr)
             {
@@ -623,17 +744,19 @@ namespace FoneBrowser
             string sample = string.Join(" ", merged.Take(6).Select(c => c.text));
             bool alreadyVi = (lang ?? "").StartsWith("vi", StringComparison.OrdinalIgnoreCase) || IsVietnameseText(sample);
 
-            int preCount = Math.Min(25, merged.Count);
+            int startIdx = merged.FindIndex(c => c.end >= currentTime);
+            if (startIdx < 0) startIdx = 0;
+            int endIdx = Math.Min(merged.Count, startIdx + 35);
             if (!alreadyVi)
             {
-                for (int i = 0; i < preCount; i++)
+                for (int i = startIdx; i < endIdx; i++)
                     merged[i].text = await TranslateToVietnameseAsync(merged[i].text);
             }
 
             for (int i = 0; i < merged.Count; i++)
             {
                 merged[i].id = i;
-                merged[i].translated = alreadyVi || i < preCount;
+                merged[i].translated = alreadyVi || (i >= startIdx && i < endIdx);
             }
             return merged;
         }
@@ -669,7 +792,7 @@ namespace FoneBrowser
     showSubtitles: INITIAL_CFG.showSubtitles !== false,
     mode: 'idle', video: null, videoKey: '', origVolume: null, isDucked: false,
     duckRestoreTimer: null, cues: [], audioCache: new Map(), pendingReq: new Set(),
-    lastPlayedId: -1, activeAudio: null, liveQueue: [], livePlaying: false, tickTimer: null, scanTimer: null,
+    lastPlayedId: -1, playedIds: new Set(), queuedNextIdx: -1, activeAudio: null, liveQueue: [], livePlaying: false, tickTimer: null, scanTimer: null,
     domObs: null, domPollTimer: null, domCommitTimer: null, domLastRaw: '', domLastSpoken: '',
     overlayEl: null, overlayTextEl: null, overlayBadgeEl: null, lastUrl: location.href
   };
@@ -857,47 +980,11 @@ namespace FoneBrowser
   }
   async function loadCaptions(v){
     stopDomObs();
-    state.cues = []; state.audioCache.clear(); state.pendingReq.clear(); state.lastPlayedId = -1; stopAudio();
+    state.cues = []; state.audioCache.clear(); state.pendingReq.clear(); state.playedIds.clear(); state.queuedNextIdx = -1; stopAudio();
     const ytId = getYtId();
     if (ytId) {
-      postNative({ type: 'status', detail: 'Đang lấy phụ đề YouTube…' });
-      const au = findAuthedYtUrl(ytId);
-      if (au) {
-        try{
-          const u = new URL(au); u.searchParams.set('fmt', 'json3');
-          const txt = await (await fetch(u.toString(), { credentials: 'include' })).text();
-          if (txt && txt.includes('""events""')) {
-            postNative({ type: 'captions', format: 'json3', lang: u.searchParams.get('tlang') || u.searchParams.get('lang') || 'auto', raw: txt, videoKey: state.videoKey });
-            return;
-          }
-        }catch(_e){}
-      }
-      const tracks = await getYtTracks(ytId);
-      const tVi = tracks.find(t => (t.languageCode||'').toLowerCase().startsWith('vi') && t.kind !== 'asr') || tracks.find(t => (t.languageCode||'').toLowerCase().startsWith('vi'));
-      const tEn = tracks.find(t => (t.languageCode||'').toLowerCase().startsWith('en') && t.kind !== 'asr');
-      const picked = tVi || tEn || tracks.find(t => t.kind !== 'asr') || tracks[0];
-      if (picked && picked.baseUrl) {
-        const alreadyVi = !!tVi;
-        const base = picked.baseUrl;
-        const urls = alreadyVi ? [base + (base.includes('?') ? '&' : '?') + 'fmt=json3'] : [base + (base.includes('?') ? '&' : '?') + 'fmt=json3&tlang=vi', base + (base.includes('?') ? '&' : '?') + 'fmt=json3'];
-        for (let i = 0; i < urls.length; i++) {
-          try{
-            const txt = await (await fetch(urls[i], { credentials: 'include' })).text();
-            if (txt && txt.includes('""events""')) {
-              postNative({ type: 'captions', format: 'json3', lang: (alreadyVi || i === 0) ? 'vi' : (picked.languageCode || 'auto'), raw: txt, videoKey: state.videoKey });
-              return;
-            }
-          }catch(_e){}
-        }
-      }
-      const ccBtn = document.querySelector('.ytp-subtitles-button');
-      const hasCc = !!(ccBtn && ccBtn.style.display !== 'none' && ccBtn.getAttribute('aria-disabled') !== 'true');
-      if (hasCc || (tracks && tracks.length)) {
-        if (ccBtn && ccBtn.getAttribute('aria-pressed') === 'false') { try{ ccBtn.click(); }catch(_e){} }
-        startYtDom(ytId, state.videoKey);
-        return;
-      }
-      postNative({ type: 'no_captions', videoKey: state.videoKey });
+      postNative({ type: 'status', detail: 'Đang lấy phụ đề chuẩn từ YouTube…' });
+      postNative({ type: 'fetch_youtube', videoId: ytId, currentTime: (v && isFinite(v.currentTime)) ? v.currentTime : 0, videoKey: state.videoKey });
       return;
     }
     const trEls = Array.from(v.querySelectorAll('track[kind=""subtitles""], track[kind=""captions""], track:not([kind])'));
@@ -927,7 +1014,7 @@ namespace FoneBrowser
     postNative({ type: 'no_captions', videoKey: state.videoKey });
   }
   function lookahead(startIdx){
-    const endIdx = Math.min(state.cues.length - 1, startIdx + 3);
+    const endIdx = Math.min(state.cues.length - 1, startIdx + 5);
     for (let i = startIdx; i <= endIdx; i++) {
       const c = state.cues[i];
       if (!c || state.audioCache.has(c.id) || state.pendingReq.has(c.id)) continue;
@@ -939,19 +1026,32 @@ namespace FoneBrowser
     const url = state.audioCache.get(cue.id);
     if (!url || !state.enabled || !state.video || state.video.paused) return;
     if (state.activeAudio) { try{ state.activeAudio.onended = null; state.activeAudio.pause(); }catch(_e){} state.activeAudio = null; }
-    state.lastPlayedId = cue.id;
+    state.playedIds.add(cue.id);
+    if (state.queuedNextIdx === idx) state.queuedNextIdx = -1;
     const a = new Audio(url); state.activeAudio = a;
     a.onloadedmetadata = () => {
       if (state.activeAudio !== a) return;
       let pr = state.rate;
       const nxt = state.cues[idx + 1];
       const vt = state.video ? state.video.currentTime : cue.start;
-      const avail = nxt ? Math.max(1.2, nxt.start - vt - 0.08) : Math.max(2.0, cue.end - vt + 0.8);
-      if (a.duration && isFinite(a.duration) && a.duration > avail) pr = Math.min(Math.max(state.rate, a.duration / avail), Math.min(1.48, state.rate * 1.32));
+      const avail = nxt ? Math.max(1.1, nxt.start - vt - 0.05) : Math.max(2.0, cue.end - vt + 0.8);
+      if (a.duration && isFinite(a.duration) && a.duration > avail) pr = Math.min(Math.max(state.rate, a.duration / avail), Math.min(1.48, state.rate * 1.35));
       try{ a.playbackRate = Math.max(0.75, Math.min(1.5, pr)); }catch(_e){}
     };
     a.onplay = () => { setDuck(true); showSubtitle(cue.text); };
-    a.onended = () => { if (state.activeAudio === a) { state.activeAudio = null; setDuck(false); setTimeout(() => { if (!state.activeAudio) hideSubtitle(); }, 900); } };
+    a.onended = () => {
+      if (state.activeAudio === a) {
+        state.activeAudio = null;
+        if (state.queuedNextIdx >= 0 && state.queuedNextIdx < state.cues.length) {
+          const qi = state.queuedNextIdx; const qc = state.cues[qi]; state.queuedNextIdx = -1;
+          if (qc && !state.playedIds.has(qc.id) && state.audioCache.has(qc.id)) {
+            const vt = state.video ? state.video.currentTime : qc.start;
+            if (vt - qc.end <= 2.5) { playCue(qc, qi); return; }
+          }
+        }
+        setDuck(false); setTimeout(() => { if (!state.activeAudio) hideSubtitle(); }, 900);
+      }
+    };
     a.onerror = () => { if (state.activeAudio === a) { state.activeAudio = null; setDuck(false); } };
     a.play().catch(() => setDuck(false));
   }
@@ -962,16 +1062,17 @@ namespace FoneBrowser
     if (!v || !document.contains(v)) { attach(false); return; }
     if (state.mode !== 'subtitle' || !state.cues.length || v.paused || v.ended) return;
     const t = v.currentTime;
-    let idx = -1;
+    let idx = -1, firstAhead = -1;
     for (let i = 0; i < state.cues.length; i++) {
       const c = state.cues[i];
-      if (t >= c.start - 0.12 && t <= c.end + 0.35) { idx = i; break; }
-      if (c.start > t) { lookahead(i); break; }
+      if (c.start > t + 0.15) { firstAhead = i; break; }
+      if (t >= c.start - 0.15 && t <= Math.max(c.end + 0.85, c.start + 2.2) && !state.playedIds.has(c.id)) { idx = i; break; }
     }
-    if (idx === -1) return;
+    if (idx === -1) { if (firstAhead >= 0) lookahead(firstAhead); return; }
     lookahead(idx);
     const cue = state.cues[idx];
-    if (cue.id !== state.lastPlayedId && state.audioCache.has(cue.id)) playCue(cue, idx);
+    if (state.activeAudio) { state.queuedNextIdx = idx; return; }
+    if (state.audioCache.has(cue.id)) playCue(cue, idx);
   }
   function attach(force){
     const v = findVideo();
@@ -984,7 +1085,7 @@ namespace FoneBrowser
       v.__podDubBound = true;
       v.addEventListener('pause', () => { if (state.video === v) { if (state.activeAudio) { try{ state.activeAudio.pause(); }catch(_e){} } restoreVolNow(); } });
       v.addEventListener('play', () => { if (state.video === v && state.enabled && state.activeAudio && state.activeAudio.paused) { setDuck(true); state.activeAudio.play().catch(()=>{}); } });
-      v.addEventListener('seeked', () => { if (state.video === v && state.enabled) { stopAudio(); state.lastPlayedId = -1; hideSubtitle(); } });
+      v.addEventListener('seeked', () => { if (state.video === v && state.enabled) { stopAudio(); state.playedIds.clear(); state.queuedNextIdx = -1; hideSubtitle(); if (state.mode === 'subtitle' && state.cues.length) { const idx = state.cues.findIndex(c => c.end >= (v.currentTime || 0)); if (idx >= 0) lookahead(idx); } } });
       v.addEventListener('ended', () => { if (state.video === v) { stopAudio(); hideSubtitle(); } });
     }
     loadCaptions(v);
@@ -1013,8 +1114,9 @@ namespace FoneBrowser
     },
     onCuesReady(p){
       if (!state.enabled || !p || (p.videoKey && p.videoKey !== state.videoKey)) return;
+      stopDomObs();
       state.cues = Array.isArray(p.cues) ? p.cues : [];
-      state.audioCache.clear(); state.pendingReq.clear(); state.lastPlayedId = -1;
+      state.audioCache.clear(); state.pendingReq.clear(); state.playedIds.clear(); state.queuedNextIdx = -1;
       state.mode = state.cues.length ? 'subtitle' : 'idle';
       if (state.cues.length && state.video) {
         const t = state.video.currentTime || 0;
@@ -1022,11 +1124,31 @@ namespace FoneBrowser
         lookahead(idx);
       }
     },
+    onYouTubeFallbackDom(p){
+      if (!state.enabled || !p || (p.videoKey && p.videoKey !== state.videoKey)) return;
+      const ytId = getYtId();
+      const ccBtn = document.querySelector('.ytp-subtitles-button');
+      const hasCc = !!(ccBtn && ccBtn.style.display !== 'none' && ccBtn.getAttribute('aria-disabled') !== 'true');
+      if (ytId && hasCc) {
+        if (ccBtn.getAttribute('aria-pressed') === 'false') { try{ ccBtn.click(); }catch(_e){} }
+        startYtDom(ytId, state.videoKey);
+      } else {
+        postNative({ type: 'no_captions', videoKey: state.videoKey });
+      }
+    },
     onTtsReady(p){
       if (!state.enabled || !p || (p.videoKey && p.videoKey !== state.videoKey)) return;
       state.pendingReq.delete(p.id);
-      if (p.text) { const c = state.cues.find(x => x.id === p.id); if (c) { c.text = p.text; c.translated = true; } }
-      if (p.dataUrl) { state.audioCache.set(p.id, p.dataUrl); if (state.audioCache.size > 40) state.audioCache.delete(state.audioCache.keys().next().value); }
+      const idx = state.cues.findIndex(x => x.id === p.id);
+      if (idx >= 0 && p.text) { state.cues[idx].text = p.text; state.cues[idx].translated = true; }
+      if (p.dataUrl) {
+        state.audioCache.set(p.id, p.dataUrl);
+        if (state.audioCache.size > 50) state.audioCache.delete(state.audioCache.keys().next().value);
+        if (idx >= 0 && !state.activeAudio && state.video && !state.video.paused && !state.playedIds.has(p.id)) {
+          const c = state.cues[idx]; const t = state.video.currentTime || 0;
+          if (t >= c.start - 0.15 && t <= Math.max(c.end + 0.85, c.start + 2.2)) playCue(c, idx);
+        }
+      }
     },
     onLiveAudio(p){
       if (!state.enabled || !p || !p.dataUrl) return;

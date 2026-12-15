@@ -22,6 +22,8 @@ from fone_browser.config import (
 )
 from fone_browser.dubbing import (
     SubtitleCue,
+    _parse_timedtext_xml,
+    _pick_best_caption_track,
     clean_caption_text,
     generate_sec_ms_gec_v2,
     is_vietnamese_text,
@@ -31,7 +33,7 @@ from fone_browser.dubbing import (
     prepare_dub_cues,
 )
 from fone_browser.dubbing_js import build_dubbing_controller_js
-from fone_browser.live_asr import VadSegmenter, check_asr_status, compute_pcm16_rms
+from fone_browser.live_asr import VadSegmenter, check_asr_status, compute_pcm16_rms, normalize_pcm16_agc
 from fone_browser.media_tune import build_gst_feature_rank, configure_linux_tls_env
 from fone_browser.ram_monitor import measure_browser_memory
 from fone_browser.settings_page import render_settings_html
@@ -376,6 +378,23 @@ class TestVietnameseDubbingAndAsr(unittest.TestCase):
         st = check_asr_status()
         self.assertIn("ready", st)
         self.assertIn("has_audio_capture", st)
+
+        # Kiểm tra AGC khuếch đại tiếng nhỏ (khi video bị hạ âm nền)
+        quiet = struct.pack("<1600h", *([400 if i % 2 == 0 else -400 for i in range(1600)]))
+        boosted = normalize_pcm16_agc(quiet)
+        self.assertGreater(compute_pcm16_rms(boosted), compute_pcm16_rms(quiet) * 3.0)
+
+        # Kiểm tra ưu tiên chọn track tiếng Việt thủ công & tách XML timedtext
+        picked = _pick_best_caption_track([
+            {"languageCode": "en", "kind": "asr", "baseUrl": "https://x/1"},
+            {"languageCode": "en-US", "baseUrl": "https://x/2"},
+            {"languageCode": "vi", "baseUrl": "https://x/3"},
+        ])
+        self.assertIsNotNone(picked)
+        self.assertEqual(picked["languageCode"], "vi")
+        xml_cues = _parse_timedtext_xml('<timedtext format="3"><body><p t="1500" d="2200">Xin chào Hogwarts!</p></body></timedtext>')
+        self.assertEqual(len(xml_cues), 1)
+        self.assertEqual(xml_cues[0].text, "Xin chào Hogwarts!")
 
 
 if __name__ == "__main__":

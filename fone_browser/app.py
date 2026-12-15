@@ -35,8 +35,10 @@ from .dubbing import (  # noqa: E402
     DEFAULT_DUB_VOICE,
     DUB_VOICES,
     fetch_url_text,
+    fetch_youtube_captions,
     prepare_dub_cues,
     synthesize_vietnamese_tts,
+    translate_batch_to_vietnamese,
     translate_to_vietnamese,
 )
 from .dubbing_js import build_dubbing_controller_js  # noqa: E402
@@ -263,7 +265,7 @@ class BrowserTab:
         self.dub_status = "Đang tắt"
         self._dub_video_key = ""
         self._dub_live_dubber: Optional[LiveAudioDubber] = None
-        self._dub_tts_sem = threading.Semaphore(3)
+        self._dub_tts_sem = threading.Semaphore(4)
 
         # Nội dung tab nằm trong Gtk.Stack
         self.container = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -577,12 +579,26 @@ class BrowserTab:
         def _on_live_status(msg: str) -> None:
             self._set_dub_status(msg)
 
+        def _on_ext_speaking(speaking: bool, vi_text: str) -> None:
+            if not self.dub_enabled and speaking:
+                return
+            payload = json.dumps(
+                {"speaking": bool(speaking), "text": vi_text, "badge": "Pod AI Nghe trực tiếp (Offline · chống vọng)"},
+                ensure_ascii=False,
+            )
+            GLib.idle_add(
+                self._run_dub_js,
+                f"if(window.__podDub){{window.__podDub.onExternalSpeak({payload});}}",
+            )
+
         dubber = LiveAudioDubber(
             get_voice=lambda: str(self.window.config.get("dub_voice", DEFAULT_DUB_VOICE)),
             get_rate=lambda: float(self.window.config.get("dub_rate", 1.05)),
             get_custom_tts_url=lambda: str(self.window.config.get("dub_custom_tts_url", "")),
             on_audio=_on_live_audio,
             on_status=_on_live_status,
+            on_external_speaking=_on_ext_speaking,
+            get_context_hint=lambda: self.title or "",
         )
         ok, msg = dubber.start()
         if ok:
@@ -626,6 +642,59 @@ class BrowserTab:
             detail = str(msg.get("detail", ""))
             if detail:
                 self._set_dub_status(detail)
+        elif mtype == "fetch_youtube":
+            self._stop_live_asr()
+            yt_id = str(msg.get("videoId", ""))
+            cur_time = float(msg.get("currentTime") or 0.0)
+            self._set_dub_status("Đang tải phụ đề chuẩn YouTube (ưu tiên bản tiếng Việt gốc)…")
+
+            def _fetch_yt() -> None:
+                try:
+                    fmt, raw_txt, lang = fetch_youtube_captions(yt_id)
+                except Exception:
+                    fmt, raw_txt, lang = "", "", ""
+                if not self.dub_enabled or (video_key and video_key != self._dub_video_key):
+                    return
+                if not fmt or not raw_txt:
+                    fb_payload = json.dumps({"videoKey": video_key}, ensure_ascii=False)
+                    GLib.idle_add(
+                        self._run_dub_js,
+                        f"if(window.__podDub){{window.__podDub.onYouTubeFallbackDom({fb_payload});}}",
+                    )
+                    return
+                try:
+                    cues, needs_tr = prepare_dub_cues(fmt=fmt, raw=raw_txt, lang=lang, translate_first_n=0)
+                except Exception:
+                    cues, needs_tr = [], False
+                if not self.dub_enabled or (video_key and video_key != self._dub_video_key):
+                    return
+                if not cues:
+                    fb_payload = json.dumps({"videoKey": video_key}, ensure_ascii=False)
+                    GLib.idle_add(
+                        self._run_dub_js,
+                        f"if(window.__podDub){{window.__podDub.onYouTubeFallbackDom({fb_payload});}}",
+                    )
+                    return
+
+                # Nếu cần dịch sang tiếng Việt -> ưu tiên dịch ngay 45 câu quanh vị trí đang xem (cur_time) theo đoạn ngữ cảnh!
+                if needs_tr:
+                    start_idx = next((i for i, c in enumerate(cues) if c["end"] >= cur_time), 0)
+                    win_end = min(len(cues), start_idx + 45)
+                    slice_texts = [cues[i]["text"] for i in range(start_idx, win_end)]
+                    translated = translate_batch_to_vietnamese(slice_texts, src_lang=lang or "auto")
+                    for offset, tr in enumerate(translated):
+                        cues[start_idx + offset]["text"] = tr
+                        cues[start_idx + offset]["translated"] = True
+
+                label_src = "phụ đề gốc tiếng Việt" if not needs_tr else f"phụ đề YouTube ({lang} → VI)"
+                self._set_dub_status(f"Đang lồng tiếng từ {label_src} ({len(cues)} câu · khớp 100%)")
+                payload = json.dumps({"cues": cues, "videoKey": video_key}, ensure_ascii=False)
+                GLib.idle_add(
+                    self._run_dub_js,
+                    f"if(window.__podDub){{window.__podDub.onCuesReady({payload});}}",
+                )
+
+            threading.Thread(target=_fetch_yt, name="pod-dub-yt", daemon=True).start()
         elif mtype == "captions":
             self._stop_live_asr()
             fmt = str(msg.get("format", "json3"))

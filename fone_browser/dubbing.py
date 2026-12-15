@@ -858,18 +858,135 @@ def fetch_url_text(url: str, referer: str = "", timeout: float = 10.0) -> str:
         return resp.read().decode("utf-8", errors="replace")
 
 
+def _parse_timedtext_xml(xml_text: str) -> List[SubtitleCue]:
+    """Phân tích phụ đề XML (`<timedtext format="3">` / `<transcript>`) từ YouTube ANDROID."""
+    if not xml_text:
+        return []
+    cues: List[SubtitleCue] = []
+    # Định dạng format="3": <p t="1234" d="2500">...</p>
+    for m in re.finditer(r'<p\b([^>]*)>(.*?)</p>', xml_text, re.DOTALL | re.IGNORECASE):
+        attrs, body = m.group(1), m.group(2)
+        tm = re.search(r'\bt="(\d+)"', attrs)
+        dm = re.search(r'\bd="(\d+)"', attrs)
+        if not tm:
+            continue
+        txt = clean_caption_text(body)
+        if not txt:
+            continue
+        start = float(tm.group(1)) / 1000.0
+        dur = float(dm.group(1)) / 1000.0 if dm else 2.2
+        cues.append(SubtitleCue(start=max(0.0, start), end=max(start + 0.25, start + max(0.3, dur)), text=txt))
+    if cues:
+        return cues
+    # Định dạng cũ <text start="1.23" dur="2.5">...</text>
+    for m in re.finditer(r'<text\b([^>]*)>(.*?)</text>', xml_text, re.DOTALL | re.IGNORECASE):
+        attrs, body = m.group(1), m.group(2)
+        sm = re.search(r'\bstart="([\d.]+)"', attrs)
+        dm = re.search(r'\bdur="([\d.]+)"', attrs)
+        if not sm:
+            continue
+        txt = clean_caption_text(body)
+        if not txt:
+            continue
+        start = float(sm.group(1))
+        dur = float(dm.group(1)) if dm else 2.2
+        cues.append(SubtitleCue(start=max(0.0, start), end=max(start + 0.25, start + max(0.3, dur)), text=txt))
+    return cues
+
+
+def _pick_best_caption_track(tracks: Sequence[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Chọn track phụ đề chất lượng cao nhất: ưu tiên tiếng Việt thủ công -> Việt tự động -> Anh thủ công -> bất kỳ thủ công -> ASR."""
+    if not tracks:
+        return None
+    def _rank(tr: Dict[str, Any]) -> Tuple[int, int]:
+        lang = str(tr.get("languageCode") or "").lower()
+        is_asr = str(tr.get("kind") or "").lower() == "asr"
+        if lang.startswith("vi") and not is_asr:
+            return (0, 0)
+        if lang.startswith("vi"):
+            return (1, 0)
+        if lang.startswith("en") and not is_asr:
+            return (2, 0)
+        if not is_asr:
+            return (3, 0)
+        if lang.startswith("en"):
+            return (4, 0)
+        return (5, 0)
+    return min(tracks, key=_rank)
+
+
+def fetch_youtube_captions(video_id: str, timeout: float = 10.0) -> Tuple[str, str, str]:
+    """Lấy trọn bộ phụ đề chuẩn thời gian của YouTube qua Innertube IOS/ANDROID (không bị POT/429).
+
+    Trả về `(fmt, raw_text, lang)` với `fmt` là `"json3"` hoặc `"xml"`, hoặc `("", "", "")` nếu video không có phụ đề.
+    """
+    vid = re.sub(r"[^A-Za-z0-9_-]", "", (video_id or "").strip())
+    if not vid:
+        return "", "", ""
+
+    clients = [
+        ("IOS", "20.10.4", "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"),
+        ("ANDROID", "20.10.38", "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip"),
+    ]
+    for client_name, client_ver, ua in clients:
+        try:
+            body = json.dumps({
+                "videoId": vid,
+                "context": {"client": {"clientName": client_name, "clientVersion": client_ver, "hl": "vi", "gl": "VN"}},
+            }).encode("utf-8")
+            req = urllib.request.Request(
+                "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+                data=body,
+                headers={"Content-Type": "application/json", "User-Agent": ua},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+            tracks = (
+                data.get("captions", {})
+                .get("playerCaptionsTracklistRenderer", {})
+                .get("captionTracks", [])
+            )
+            picked = _pick_best_caption_track(tracks)
+            if not picked or not picked.get("baseUrl"):
+                continue
+            bu = str(picked["baseUrl"])
+            lang = str(picked.get("languageCode") or "auto")
+            sep = "&" if "?" in bu else "?"
+            # Ưu tiên lấy json3 trước (rất chính xác & đầy đủ timestamp)
+            for fmt_param in ("fmt=json3", "fmt=srv3", ""):
+                url = f"{bu}{sep}{fmt_param}" if fmt_param else bu
+                try:
+                    c_req = urllib.request.Request(url, headers={"User-Agent": ua})
+                    with urllib.request.urlopen(c_req, timeout=timeout) as c_resp:
+                        raw = c_resp.read().decode("utf-8", errors="replace").strip()
+                    if len(raw) < 40:
+                        continue
+                    if raw.startswith("{") and '"events"' in raw:
+                        return "json3", raw, lang
+                    if "<timedtext" in raw or "<transcript" in raw or "<p " in raw or "<text " in raw:
+                        return "xml", raw, lang
+                except Exception:
+                    continue
+        except Exception:
+            continue
+    return "", "", ""
+
+
 def prepare_dub_cues(
     fmt: str,
     raw: Any,
     lang: str = "auto",
-    translate_first_n: int = 30,
+    translate_first_n: int = 45,
 ) -> Tuple[List[Dict[str, Any]], bool]:
-    """Chuẩn hóa + gộp câu + dịch trước N câu đầu sang tiếng Việt (để phát tức thì).
+    """Chuẩn hóa + gộp câu + dịch trước N câu đầu theo đoạn ngữ cảnh sang tiếng Việt (để phát tức thì).
 
     Trả về `(cue_dicts, needs_translation)`.
     """
     if fmt == "json3":
         parsed = parse_youtube_json3(raw)
+    elif fmt == "xml":
+        parsed = _parse_timedtext_xml(str(raw or ""))
     elif fmt == "vtt":
         parsed = parse_webvtt(str(raw or ""))
     elif fmt == "cues" and isinstance(raw, list):

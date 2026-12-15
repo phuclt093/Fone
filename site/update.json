@@ -1,21 +1,21 @@
 {
-  "version": "0.2.2",
-  "tag_name": "v0.2.2",
-  "html_url": "https://github.com/phuclt093/Fone/releases/tag/v0.2.2",
-  "notes": "Khắc phục hoàn toàn lỗi lấy phụ đề YouTube bị chặn POT/429 (tự bắt URL timedtext có pot= và tự bật CC đọc trực tiếp phụ đề DOM sang giọng Neural Hoài My / Nam Minh tức thì), và sửa lỗi cài AI Offline thiếu ensurepip trên Ubuntu/Linux Mint bằng chế độ cài cô lập pip --target.",
-  "published_at": "2026-12-15T08:31:00Z",
+  "version": "0.2.3",
+  "tag_name": "v0.2.3",
+  "html_url": "https://github.com/phuclt093/Fone/releases/tag/v0.2.3",
+  "notes": "Nâng cấp mạnh độ chuẩn & ngữ cảnh Lồng tiếng tiếng Việt: tự lấy trọn bộ phụ đề chuẩn thời gian YouTube qua Innertube (ưu tiên bản tiếng Việt thủ công gốc không bị POT/429), nạp trước 5 câu + hàng đợi đọc nối tiếp chống bỏ sót đoạn, và nâng cấp AI Nghe trực tiếp Offline chống vọng 100% (phát ngoài WebKit), tự khuếch đại AGC & truyền ngữ cảnh initial_prompt.",
+  "published_at": "2026-12-15T08:47:20Z",
   "assets": [
     {
-      "name": "Pod-Setup-0.2.2.exe",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.2.2/Pod-Setup-0.2.2.exe"
+      "name": "Pod-Setup-0.2.3.exe",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.2.3/Pod-Setup-0.2.3.exe"
     },
     {
-      "name": "Pod-Portable-0.2.2-win64.zip",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.2.2/Pod-Portable-0.2.2-win64.zip"
+      "name": "Pod-Portable-0.2.3-win64.zip",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.2.3/Pod-Portable-0.2.3-win64.zip"
     },
     {
-      "name": "pod_0.2.2_amd64.deb",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.2.2/pod_0.2.2_amd64.deb"
+      "name": "pod_0.2.3_amd64.deb",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.2.3/pod_0.2.3_amd64.deb"
     }
   ]
 }

@@ -52,7 +52,8 @@ def build_dubbing_controller_js(initial_cfg: dict) -> str:
     cues: [],
     audioCache: new Map(),   // cueId -> dataUrl
     pendingReq: new Set(),   // cueId đang chờ TTS
-    lastPlayedId: -1,
+    playedIds: new Set(),    // cueId đã đọc kể từ lần tua gần nhất
+    queuedNextIdx: -1,       // câu kế tiếp đang chờ câu hiện tại đọc xong (không bỏ sót câu)
     activeAudio: null,
     liveQueue: [],
     livePlaying: false,
@@ -391,77 +392,20 @@ def build_dubbing_controller_js(initial_cfg: dict) -> str:
     state.cues = [];
     state.audioCache.clear();
     state.pendingReq.clear();
-    state.lastPlayedId = -1;
+    state.playedIds.clear();
+    state.queuedNextIdx = -1;
     stopCurrentAudio();
 
     const ytId = getYouTubeVideoId();
     if (ytId) {{
-      postNative({{ type: 'status', mode: 'loading', detail: 'Đang lấy phụ đề YouTube…' }});
-
-      // Ưu tiên 1: Nếu trình phát YouTube đã gọi /api/timedtext kèm pot= hợp lệ -> dùng ngay (0 độ trễ, không 429)
-      const authedUrl = findAuthedTimedTextUrl(ytId);
-      if (authedUrl) {{
-        try {{
-          const u = new URL(authedUrl);
-          u.searchParams.set('fmt', 'json3');
-          const resp = await fetch(u.toString(), {{ credentials: 'include' }});
-          const txt = await resp.text();
-          if (txt && txt.includes('"events"')) {{
-            postNative({{
-              type: 'captions',
-              format: 'json3',
-              lang: u.searchParams.get('tlang') || u.searchParams.get('lang') || 'auto',
-              raw: txt,
-              videoKey: state.videoKey,
-            }});
-            return;
-          }}
-        }} catch (_e) {{}}
-      }}
-
-      // Ưu tiên 2: Thử trích captionTracks từ ytInitialPlayerResponse
-      const tracks = await extractYouTubeCaptionTracks(ytId);
-      const picked = pickBestYouTubeTrack(tracks);
-      if (picked && picked.track && picked.track.baseUrl) {{
-        const base = picked.track.baseUrl;
-        const urlsToTry = picked.alreadyVi
-          ? [base + (base.includes('?') ? '&' : '?') + 'fmt=json3']
-          : [
-              base + (base.includes('?') ? '&' : '?') + 'fmt=json3&tlang=vi',
-              base + (base.includes('?') ? '&' : '?') + 'fmt=json3',
-            ];
-        for (let idx = 0; idx < urlsToTry.length; idx++) {{
-          try {{
-            const resp = await fetch(urlsToTry[idx], {{ credentials: 'include' }});
-            const txt = await resp.text();
-            if (txt && txt.includes('"events"')) {{
-              const isVi = picked.alreadyVi || (idx === 0 && !picked.alreadyVi);
-              postNative({{
-                type: 'captions',
-                format: 'json3',
-                lang: isVi ? 'vi' : (picked.track.languageCode || 'auto'),
-                raw: txt,
-                videoKey: state.videoKey,
-              }});
-              return;
-            }}
-          }} catch (_e) {{}}
-        }}
-      }}
-
-      // Ưu tiên 3 (Bất bại trước YouTube POT/429): Tự bật nút CC trên YouTube và đọc trực tiếp phụ đề DOM!
-      const ccBtn = document.querySelector('.ytp-subtitles-button');
-      const hasCcBtn = !!(ccBtn && ccBtn.style.display !== 'none' && ccBtn.getAttribute('aria-disabled') !== 'true');
-      const hasTracks = !!(tracks && tracks.length);
-      if (hasCcBtn || hasTracks) {{
-        if (ccBtn && ccBtn.getAttribute('aria-pressed') === 'false') {{
-          try {{ ccBtn.click(); }} catch (_e) {{}}
-        }}
-        startYouTubeDomCaptions(ytId, state.videoKey);
-        return;
-      }}
-
-      postNative({{ type: 'no_captions', url: location.href, isYouTube: true, videoKey: state.videoKey }});
+      postNative({{ type: 'status', mode: 'loading', detail: 'Đang lấy phụ đề chuẩn từ YouTube…' }});
+      // Ưu tiên #1: Nhờ Pod native lấy trọn bộ phụ đề chuẩn thời gian qua YouTube Innertube (không bị POT/429, ưu tiên bản tiếng Việt gốc!)
+      postNative({{
+        type: 'fetch_youtube',
+        videoId: ytId,
+        currentTime: (v && isFinite(v.currentTime)) ? v.currentTime : 0,
+        videoKey: state.videoKey,
+      }});
       return;
     }}
 
@@ -536,7 +480,7 @@ def build_dubbing_controller_js(initial_cfg: dict) -> str:
 
   function requestLookahead(startIdx) {{
     if (!state.cues.length) return;
-    const endIdx = Math.min(state.cues.length - 1, startIdx + 3);
+    const endIdx = Math.min(state.cues.length - 1, startIdx + 5);
     for (let i = startIdx; i <= endIdx; i++) {{
       const cue = state.cues[i];
       if (!cue || state.audioCache.has(cue.id) || state.pendingReq.has(cue.id)) continue;
@@ -563,7 +507,8 @@ def build_dubbing_controller_js(initial_cfg: dict) -> str:
       state.activeAudio = null;
     }}
 
-    state.lastPlayedId = cue.id;
+    state.playedIds.add(cue.id);
+    if (state.queuedNextIdx === idx) state.queuedNextIdx = -1;
     const audio = new Audio(dataUrl);
     state.activeAudio = audio;
 
@@ -572,10 +517,10 @@ def build_dubbing_controller_js(initial_cfg: dict) -> str:
       let pbRate = state.rate;
       const nextCue = state.cues[idx + 1];
       const vTime = state.video ? state.video.currentTime : cue.start;
-      const avail = nextCue ? Math.max(1.2, nextCue.start - vTime - 0.08) : Math.max(2.0, cue.end - vTime + 0.8);
+      const avail = nextCue ? Math.max(1.1, nextCue.start - vTime - 0.05) : Math.max(2.0, cue.end - vTime + 0.8);
       if (audio.duration && isFinite(audio.duration) && audio.duration > avail) {{
         const needed = audio.duration / avail;
-        pbRate = Math.min(Math.max(state.rate, needed), Math.min(1.48, state.rate * 1.32));
+        pbRate = Math.min(Math.max(state.rate, needed), Math.min(1.48, state.rate * 1.35));
       }}
       try {{ audio.playbackRate = Math.max(0.75, Math.min(1.5, pbRate)); }} catch (_e) {{}}
     }};
@@ -587,6 +532,19 @@ def build_dubbing_controller_js(initial_cfg: dict) -> str:
     audio.onended = () => {{
       if (state.activeAudio === audio) {{
         state.activeAudio = null;
+        // Nếu câu kế tiếp đã đến giờ khi câu này vừa xong -> phát nối tiếp ngay lập tức, KHÔNG bỏ sót câu!
+        if (state.queuedNextIdx >= 0 && state.queuedNextIdx < state.cues.length) {{
+          const qIdx = state.queuedNextIdx;
+          const qCue = state.cues[qIdx];
+          state.queuedNextIdx = -1;
+          if (qCue && !state.playedIds.has(qCue.id) && state.audioCache.has(qCue.id)) {{
+            const vt = state.video ? state.video.currentTime : qCue.start;
+            if (vt - qCue.end <= 2.5) {{
+              playCue(qCue, qIdx);
+              return;
+            }}
+          }}
+        }}
         setDuck(false);
         setTimeout(() => {{
           if (!state.activeAudio) hideSubtitle();
@@ -621,25 +579,34 @@ def build_dubbing_controller_js(initial_cfg: dict) -> str:
     if (v.paused || v.ended) return;
 
     const t = v.currentTime;
-    // Tìm cue đang khớp thời điểm hiện tại
+    // Tìm câu chưa đọc đang nằm trong khung thời gian hiện tại (có khoảng bắt kịp để không bao giờ sót câu)
     let activeIdx = -1;
+    let firstAheadIdx = -1;
     for (let i = 0; i < state.cues.length; i++) {{
       const c = state.cues[i];
-      if (t >= c.start - 0.12 && t <= c.end + 0.35) {{
+      if (c.start > t + 0.15) {{
+        firstAheadIdx = i;
+        break;
+      }}
+      const endWin = Math.max(c.end + 0.85, c.start + 2.2);
+      if (t >= c.start - 0.15 && t <= endWin && !state.playedIds.has(c.id)) {{
         activeIdx = i;
         break;
       }}
-      if (c.start > t) {{
-        // Chưa tới cue kế tiếp -> pre-fetch trước 3 câu
-        requestLookahead(i);
-        break;
-      }}
     }}
-    if (activeIdx === -1) return;
+    if (activeIdx === -1) {{
+      if (firstAheadIdx >= 0) requestLookahead(firstAheadIdx);
+      return;
+    }}
 
     requestLookahead(activeIdx);
     const cue = state.cues[activeIdx];
-    if (cue.id !== state.lastPlayedId && state.audioCache.has(cue.id)) {{
+    if (state.activeAudio) {{
+      // Câu trước đang đọc dở -> xếp câu này vào hàng đợi đọc nối tiếp ngay khi câu trước xong
+      state.queuedNextIdx = activeIdx;
+      return;
+    }}
+    if (state.audioCache.has(cue.id)) {{
       playCue(cue, activeIdx);
     }}
   }}
@@ -666,8 +633,14 @@ def build_dubbing_controller_js(initial_cfg: dict) -> str:
     v.addEventListener('seeked', () => {{
       if (state.video === v && state.enabled) {{
         stopCurrentAudio();
-        state.lastPlayedId = -1;
+        state.playedIds.clear();
+        state.queuedNextIdx = -1;
         hideSubtitle();
+        if (state.mode === 'subtitle' && state.cues.length) {{
+          const t = v.currentTime || 0;
+          const idx = state.cues.findIndex(c => c.end >= t);
+          if (idx >= 0) requestLookahead(idx);
+        }}
       }}
     }});
     v.addEventListener('ended', () => {{
@@ -782,10 +755,12 @@ def build_dubbing_controller_js(initial_cfg: dict) -> str:
     onCuesReady(payload) {{
       if (!state.enabled || !payload) return;
       if (payload.videoKey && payload.videoKey !== state.videoKey) return;
+      stopDomCaptionObserver();
       state.cues = Array.isArray(payload.cues) ? payload.cues : [];
       state.audioCache.clear();
       state.pendingReq.clear();
-      state.lastPlayedId = -1;
+      state.playedIds.clear();
+      state.queuedNextIdx = -1;
       state.mode = state.cues.length ? 'subtitle' : 'idle';
       if (state.cues.length && state.video) {{
         const t = state.video.currentTime || 0;
@@ -795,24 +770,59 @@ def build_dubbing_controller_js(initial_cfg: dict) -> str:
       }}
     }},
 
+    onYouTubeFallbackDom(payload) {{
+      if (!state.enabled || !payload) return;
+      if (payload.videoKey && payload.videoKey !== state.videoKey) return;
+      const ytId = getYouTubeVideoId();
+      const ccBtn = document.querySelector('.ytp-subtitles-button');
+      const hasCc = !!(ccBtn && ccBtn.style.display !== 'none' && ccBtn.getAttribute('aria-disabled') !== 'true');
+      if (ytId && hasCc) {{
+        if (ccBtn.getAttribute('aria-pressed') === 'false') {{
+          try {{ ccBtn.click(); }} catch (_e) {{}}
+        }}
+        startYouTubeDomCaptions(ytId, state.videoKey);
+      }} else {{
+        postNative({{ type: 'no_captions', url: location.href, isYouTube: true, videoKey: state.videoKey }});
+      }}
+    }},
+
     onTtsReady(payload) {{
       if (!state.enabled || !payload) return;
       if (payload.videoKey && payload.videoKey !== state.videoKey) return;
       state.pendingReq.delete(payload.id);
-      if (payload.text) {{
-        const cue = state.cues.find(c => c.id === payload.id);
-        if (cue) {{
-          cue.text = payload.text;
-          cue.translated = true;
-        }}
+      const idx = state.cues.findIndex(c => c.id === payload.id);
+      if (idx >= 0 && payload.text) {{
+        state.cues[idx].text = payload.text;
+        state.cues[idx].translated = true;
       }}
       if (payload.dataUrl) {{
         state.audioCache.set(payload.id, payload.dataUrl);
-        // Giữ tối đa 40 câu trong RAM của tab
-        if (state.audioCache.size > 40) {{
+        if (state.audioCache.size > 50) {{
           const firstKey = state.audioCache.keys().next().value;
           state.audioCache.delete(firstKey);
         }}
+        // Nếu câu vừa tổng hợp xong đang đúng thời điểm phát -> đọc ngay không phải chờ vòng tick sau!
+        if (idx >= 0 && !state.activeAudio && state.video && !state.video.paused && !state.playedIds.has(payload.id)) {{
+          const c = state.cues[idx];
+          const t = state.video.currentTime || 0;
+          if (t >= c.start - 0.15 && t <= Math.max(c.end + 0.85, c.start + 2.2)) {{
+            playCue(c, idx);
+          }}
+        }}
+      }}
+    }},
+
+    onExternalSpeak(payload) {{
+      // Dùng khi Tier 2 phát âm thanh bằng trình phát gốc riêng (tránh vọng vào micro thu âm tab): chỉ hạ nền video & hiện phụ đề!
+      if (!state.enabled || !payload) return;
+      if (payload.speaking) {{
+        setDuck(true);
+        if (payload.text) showSubtitle(payload.text, payload.badge || 'Pod AI Nghe trực tiếp (Offline · 0 token)');
+      }} else {{
+        setDuck(false);
+        setTimeout(() => {{
+          if (!state.activeAudio) hideSubtitle();
+        }}, 1200);
       }}
     }},
 
