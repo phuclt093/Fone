@@ -32,7 +32,7 @@ namespace FoneBrowser
                     Assembly.GetExecutingAssembly().GetName().Version.Major,
                     Assembly.GetExecutingAssembly().GetName().Version.Minor,
                     Assembly.GetExecutingAssembly().GetName().Version.Build)
-                : "0.1.12";
+                : "0.1.13";
 
         private readonly FoneAppContext _app;
         private readonly FoneConfig _config;

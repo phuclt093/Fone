@@ -174,18 +174,18 @@ namespace FoneBrowser
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 float s = size / 128f;
-                // Cosmic planet core
-                using (var globeBrush = new LinearGradientBrush(new RectangleF(20 * s, 20 * s, 90 * s, 90 * s), Color.FromArgb(56, 189, 248), Color.FromArgb(30, 27, 75), 55f))
+                // Luminous emerald green orb
+                using (var globeBrush = new LinearGradientBrush(new RectangleF(20 * s, 20 * s, 90 * s, 90 * s), Color.FromArgb(134, 239, 172), Color.FromArgb(4, 120, 87), 55f))
                 {
                     g.FillEllipse(globeBrush, 24 * s, 25 * s, 82 * s, 82 * s);
                 }
-                // Mascot flame crescent around globe
-                using (var pen = new Pen(Color.FromArgb(244, 63, 94), Math.Max(2.2f, 22 * s)) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                // Jet-black obsidian fox crescent around green orb
+                using (var pen = new Pen(Color.FromArgb(17, 19, 27), Math.Max(2.2f, 22 * s)) { StartCap = LineCap.Round, EndCap = LineCap.Round })
                 {
                     g.DrawArc(pen, 16 * s, 18 * s, 96 * s, 96 * s, 16, 205);
                 }
-                // Stylized fox head & ears
-                using (var headBrush = new LinearGradientBrush(new PointF(20 * s, 14 * s), new PointF(84 * s, 56 * s), Color.FromArgb(253, 224, 71), Color.FromArgb(244, 63, 94)))
+                // Stylized jet-black fox head & sharp ears
+                using (var headBrush = new LinearGradientBrush(new PointF(20 * s, 14 * s), new PointF(84 * s, 56 * s), Color.FromArgb(49, 56, 74), Color.FromArgb(9, 11, 16)))
                 {
                     g.FillPolygon(headBrush, new[]
                     {
@@ -199,9 +199,10 @@ namespace FoneBrowser
                         new PointF(20 * s, 46 * s),
                     });
                 }
+                // Piercing electric-blue fox eye
                 using (var eyeBrush = new SolidBrush(Color.FromArgb(56, 189, 248)))
                 {
-                    g.FillEllipse(eyeBrush, 50 * s, 34 * s, 11 * s, 7 * s);
+                    g.FillEllipse(eyeBrush, 49 * s, 34 * s, 12 * s, 7.5f * s);
                 }
             }
             return bmp;
