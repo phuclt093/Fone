@@ -285,6 +285,7 @@ namespace FoneBrowser
                 search_engine = config.search_engine ?? "google",
                 homepage = config.homepage ?? "pod://newtab",
                 download_dir = config.download_dir ?? "",
+                download_ask_where = config.download_ask_where,
                 hibernate_minutes = config.hibernate_minutes,
                 adblock_enabled = config.adblock_enabled,
                 eco_ram_mode = config.eco_ram_mode,
@@ -525,6 +526,28 @@ namespace FoneBrowser
           <label class=""switch""><input type=""checkbox"" data-key=""show_ram_badge"" /><span class=""slider""></span></label>
         </div>
       </div>
+
+      <div class=""group-title"">Tệp &amp; Tải xuống</div>
+      <div class=""card"">
+        <div class=""row"">
+          <div class=""row-info"">
+            <div class=""row-title"">Lưu tệp tải xuống vào thư mục</div>
+            <div class=""row-desc"">Đường dẫn mặc định khi tải tệp tự động mà không hỏi lại.</div>
+          </div>
+          <div style=""display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end;"">
+            <input id=""download-dir-input"" class=""text-input"" type=""text"" data-key=""download_dir"" readonly style=""width:240px;opacity:0.9;"" />
+            <button class=""btn"" onclick=""sendAction('choose_download_dir')"">Chọn thư mục…</button>
+            <button class=""btn"" onclick=""sendAction('open_download_dir')"">Mở</button>
+          </div>
+        </div>
+        <div class=""row"">
+          <div class=""row-info"">
+            <div class=""row-title"">Luôn hỏi nơi lưu trước khi tải xuống</div>
+            <div class=""row-desc"">Mở hộp thoại chọn thư mục và đổi tên tệp cho mỗi lần tải (giống Firefox).</div>
+          </div>
+          <label class=""switch""><input type=""checkbox"" data-key=""download_ask_where"" /><span class=""slider""></span></label>
+        </div>
+      </div>
     </section>
 
     <section id=""sec-search"" class=""section"" data-title=""Tìm kiếm &amp; Trang chủ"">
@@ -689,10 +712,20 @@ function sendAction(action) {{
     clear_cache: 'Đã xóa bộ nhớ đệm WebView2',
     clear_history: 'Đã xóa lịch sử duyệt web',
     check_updates: 'Đang kiểm tra phiên bản mới…',
-    open_private: 'Đang mở cửa sổ Ẩn danh…'
+    open_private: 'Đang mở cửa sổ Ẩn danh…',
+    open_download_dir: 'Đang mở thư mục tải xuống…'
   }};
   if (labels[action]) showToast(labels[action]);
 }}
+
+window.__podUpdateDownloadDir = function(newDir) {{
+  const el = document.getElementById('download-dir-input');
+  if (el && newDir) {{
+    el.value = newDir;
+    STATE.download_dir = newDir;
+    showToast('Đã đổi thư mục tải xuống');
+  }}
+}};
 
 document.querySelectorAll('[data-key]').forEach((el) => {{
   const k = el.dataset.key;

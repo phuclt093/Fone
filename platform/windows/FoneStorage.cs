@@ -31,11 +31,23 @@ namespace FoneBrowser
         public bool pinned { get; set; }
     }
 
+    internal sealed class DownloadRecord
+    {
+        public string id { get; set; } = "";
+        public string name { get; set; } = "";
+        public string path { get; set; } = "";
+        public string url { get; set; } = "";
+        public long total_bytes { get; set; }
+        public string status { get; set; } = "done";
+        public double created_at { get; set; }
+    }
+
     internal sealed class StoragePayload
     {
         public List<HistoryRecord> history { get; set; } = new List<HistoryRecord>();
         public List<BookmarkRecord> bookmarks { get; set; } = new List<BookmarkRecord>();
         public List<SessionTabRecord> session_tabs { get; set; } = new List<SessionTabRecord>();
+        public List<DownloadRecord> downloads { get; set; } = new List<DownloadRecord>();
     }
 
     internal sealed class FoneStorage
@@ -72,6 +84,7 @@ namespace FoneBrowser
                             if (_data.history == null) _data.history = new List<HistoryRecord>();
                             if (_data.bookmarks == null) _data.bookmarks = new List<BookmarkRecord>();
                             if (_data.session_tabs == null) _data.session_tabs = new List<SessionTabRecord>();
+                            if (_data.downloads == null) _data.downloads = new List<DownloadRecord>();
                         }
                     }
                 }
@@ -342,6 +355,73 @@ namespace FoneBrowser
             lock (_sync)
             {
                 return _data.session_tabs.ToList();
+            }
+        }
+
+        public string RecordDownload(string name, string path, string url, long totalBytes = 0, string status = "done")
+        {
+            lock (_sync)
+            {
+                string id = Guid.NewGuid().ToString("N");
+                _data.downloads.Insert(0, new DownloadRecord
+                {
+                    id = id,
+                    name = string.IsNullOrWhiteSpace(name) ? "download" : name,
+                    path = path ?? "",
+                    url = url ?? "",
+                    total_bytes = Math.Max(0, totalBytes),
+                    status = string.IsNullOrWhiteSpace(status) ? "done" : status,
+                    created_at = UnixNow()
+                });
+                if (_data.downloads.Count > 60)
+                    _data.downloads = _data.downloads.Take(60).ToList();
+                PersistLocked();
+                return id;
+            }
+        }
+
+        public void UpdateDownload(string id, string name = null, string path = null, long? totalBytes = null, string status = null)
+        {
+            if (string.IsNullOrEmpty(id)) return;
+            lock (_sync)
+            {
+                var item = _data.downloads.FirstOrDefault(d => d.id == id);
+                if (item == null) return;
+                if (name != null) item.name = name;
+                if (path != null) item.path = path;
+                if (totalBytes.HasValue) item.total_bytes = Math.Max(0, totalBytes.Value);
+                if (status != null) item.status = status;
+                PersistLocked();
+            }
+        }
+
+        public List<DownloadRecord> ListDownloads(int limit = 40)
+        {
+            lock (_sync)
+            {
+                return _data.downloads
+                    .OrderByDescending(d => d.created_at)
+                    .Take(limit)
+                    .ToList();
+            }
+        }
+
+        public void DeleteDownloadRecord(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return;
+            lock (_sync)
+            {
+                _data.downloads.RemoveAll(d => d.id == id);
+                PersistLocked();
+            }
+        }
+
+        public void ClearDownloads()
+        {
+            lock (_sync)
+            {
+                _data.downloads.Clear();
+                PersistLocked();
             }
         }
     }

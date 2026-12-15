@@ -48,6 +48,17 @@ class BrowserStorage:
                 title TEXT NOT NULL DEFAULT '',
                 active INTEGER NOT NULL DEFAULT 0
             );
+
+            CREATE TABLE IF NOT EXISTS downloads (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                path TEXT NOT NULL,
+                url TEXT NOT NULL DEFAULT '',
+                total_bytes INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'done',
+                created_at REAL NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_downloads_created ON downloads(created_at DESC);
             """
         )
         # Tự động nâng cấp bảng bookmarks cũ chưa có cột position
@@ -204,6 +215,79 @@ class BrowserStorage:
             "SELECT url, title, active FROM session_tabs ORDER BY position ASC"
         ).fetchall()
         return [dict(r) for r in rows]
+
+    def record_download(
+        self,
+        name: str,
+        path: str,
+        url: str = "",
+        total_bytes: int = 0,
+        status: str = "done",
+    ) -> int:
+        cur = self._conn.execute(
+            """
+            INSERT INTO downloads (name, path, url, total_bytes, status, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                (name or "download")[:240],
+                str(path or ""),
+                str(url or ""),
+                max(0, int(total_bytes or 0)),
+                str(status or "done"),
+                time.time(),
+            ),
+        )
+        self._conn.commit()
+        return int(cur.lastrowid or 0)
+
+    def update_download(
+        self,
+        dl_id: int,
+        *,
+        name: Optional[str] = None,
+        path: Optional[str] = None,
+        total_bytes: Optional[int] = None,
+        status: Optional[str] = None,
+    ) -> None:
+        if not dl_id:
+            return
+        fields: List[str] = []
+        vals: List[object] = []
+        if name is not None:
+            fields.append("name = ?")
+            vals.append(name[:240])
+        if path is not None:
+            fields.append("path = ?")
+            vals.append(str(path))
+        if total_bytes is not None:
+            fields.append("total_bytes = ?")
+            vals.append(max(0, int(total_bytes)))
+        if status is not None:
+            fields.append("status = ?")
+            vals.append(str(status))
+        if not fields:
+            return
+        vals.append(dl_id)
+        self._conn.execute(f"UPDATE downloads SET {', '.join(fields)} WHERE id = ?", vals)
+        self._conn.commit()
+
+    def list_downloads(self, limit: int = 50) -> List[Dict]:
+        rows = self._conn.execute(
+            "SELECT id, name, path, url, total_bytes, status, created_at FROM downloads ORDER BY created_at DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    def delete_download_record(self, dl_id: int) -> None:
+        if not dl_id:
+            return
+        self._conn.execute("DELETE FROM downloads WHERE id = ?", (dl_id,))
+        self._conn.commit()
+
+    def clear_downloads(self) -> None:
+        self._conn.execute("DELETE FROM downloads")
+        self._conn.commit()
 
     def close(self) -> None:
         try:

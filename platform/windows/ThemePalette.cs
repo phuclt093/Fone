@@ -301,6 +301,16 @@ namespace FoneBrowser
                         g.DrawLines(pen, new[] { new PointF(cx - 3.3f * u, cy - 0.5f * u), new PointF(cx, cy + 2.8f * u), new PointF(cx + 3.3f * u, cy - 0.5f * u) });
                         g.DrawLine(pen, cx - 5.2f * u, cy + 5.5f * u, cx + 5.2f * u, cy + 5.5f * u);
                         break;
+                    case "mic":
+                        using (var cap = RoundedRect(new RectangleF(cx - 2.3f * u, cy - 5.8f * u, 4.6f * u, 6.8f * u), 2.3f * u))
+                        {
+                            if (filled) g.FillPath(brush, cap);
+                            g.DrawPath(pen, cap);
+                        }
+                        g.DrawArc(pen, cx - 4.4f * u, cy - 2.4f * u, 8.8f * u, 6.4f * u, 0f, 180f);
+                        g.DrawLine(pen, cx, cy + 4.0f * u, cx, cy + 6.0f * u);
+                        g.DrawLine(pen, cx - 2.6f * u, cy + 6.0f * u, cx + 2.6f * u, cy + 6.0f * u);
+                        break;
                     case "menu":
                         g.DrawLine(pen, cx - 5.2f * u, cy - 4f * u, cx + 5.2f * u, cy - 4f * u);
                         g.DrawLine(pen, cx - 5.2f * u, cy, cx + 5.2f * u, cy);

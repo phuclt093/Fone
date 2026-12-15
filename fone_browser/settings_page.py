@@ -23,6 +23,7 @@ def render_settings_html(
             "search_engine": str(config.get("search_engine", "google")),
             "homepage": str(config.get("homepage", "pod://newtab")),
             "download_dir": str(config.get("download_dir", "")),
+            "download_ask_where": bool(config.get("download_ask_where", False)),
             "hibernate_minutes": int(config.get("hibernate_minutes", 5)),
             "adblock_enabled": bool(config.get("adblock_enabled", True)),
             "eco_ram_mode": bool(config.get("eco_ram_mode", True)),
@@ -463,6 +464,28 @@ def render_settings_html(
           <label class="switch"><input type="checkbox" data-key="show_ram_badge" /><span class="slider"></span></label>
         </div>
       </div>
+
+      <div class="group-title">Tệp &amp; Tải xuống</div>
+      <div class="card">
+        <div class="row">
+          <div class="row-info">
+            <div class="row-title">Lưu tệp tải xuống vào thư mục</div>
+            <div class="row-desc">Đường dẫn mặc định khi tải tệp tự động mà không hỏi lại.</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
+            <input id="download-dir-input" class="text-input" type="text" data-key="download_dir" readonly style="width:240px;opacity:0.9;" />
+            <button class="btn" onclick="sendAction('choose_download_dir')">Chọn thư mục…</button>
+            <button class="btn" onclick="sendAction('open_download_dir')">Mở</button>
+          </div>
+        </div>
+        <div class="row">
+          <div class="row-info">
+            <div class="row-title">Luôn hỏi nơi lưu trước khi tải xuống</div>
+            <div class="row-desc">Mở hộp thoại chọn thư mục và đổi tên tệp cho mỗi lần tải (giống Firefox).</div>
+          </div>
+          <label class="switch"><input type="checkbox" data-key="download_ask_where" /><span class="slider"></span></label>
+        </div>
+      </div>
     </section>
 
     <!-- 2. TÌM KIẾM & TRANG CHỦ -->
@@ -631,10 +654,20 @@ function sendAction(action) {{
     clear_cache: "Đã xóa bộ nhớ đệm WebKit",
     clear_history: "Đã xóa lịch sử duyệt web",
     check_updates: "Đang kiểm tra phiên bản mới…",
-    open_private: "Đang mở cửa sổ Ẩn danh…"
+    open_private: "Đang mở cửa sổ Ẩn danh…",
+    open_download_dir: "Đang mở thư mục tải xuống…"
   }};
   if (labels[action]) showToast(labels[action]);
 }}
+
+window.__podUpdateDownloadDir = function(newDir) {{
+  const el = document.getElementById("download-dir-input");
+  if (el && newDir) {{
+    el.value = newDir;
+    STATE.download_dir = newDir;
+    showToast("Đã đổi thư mục tải xuống");
+  }}
+}};
 
 // Khởi tạo giá trị controls từ STATE
 document.querySelectorAll("[data-key]").forEach((el) => {{

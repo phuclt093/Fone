@@ -145,8 +145,20 @@ def build_gst_feature_rank(
     return ",".join(ordered)
 
 
+def configure_linux_tls_env() -> str:
+    """Ưu tiên ECDHE (giống Chrome/Firefox) để tránh lỗi GnuTLS với server DHE 1024-bit cũ.
+
+    Nhiều máy chủ nội bộ/trường học (vd: multilib.tdtu.edu.vn) vẫn quảng bá DHE 1024-bit
+    song song với ECDHE; GnuTLS mặc định chọn DHE rồi báo lỗi
+    'The Diffie-Hellman prime sent by the server is not acceptable (not long enough)'.
+    Loại DHE-RSA/DHE-DSS buộc bắt tay bằng ECDHE hiện đại (vừa an toàn hơn vừa phát video/tải ảnh mượt).
+    """
+    return os.environ.setdefault("G_TLS_GNUTLS_PRIORITY", "NORMAL:%COMPAT:-DHE-RSA:-DHE-DSS")
+
+
 def configure_linux_media_env(cache_file: Optional[Path] = None) -> str:
-    """Áp dụng tối ưu GStreamer VA-API trước khi khởi tạo WebKit2GTK."""
+    """Áp dụng tối ưu TLS + GStreamer VA-API trước khi khởi tạo WebKit2GTK."""
+    configure_linux_tls_env()
     if os.environ.get("POD_DISABLE_MEDIA_TUNE") == "1":
         return os.environ.get("GST_PLUGIN_FEATURE_RANK", "")
 

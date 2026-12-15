@@ -13,8 +13,26 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from fone_browser.adblock import BLOCKED_DOMAINS, build_content_blocker_json, build_content_blocker_rules
-from fone_browser.config import DEFAULT_CONFIG, load_config, save_config
-from fone_browser.media_tune import build_gst_feature_rank
+from fone_browser.config import (
+    DEFAULT_CONFIG,
+    format_file_size,
+    load_config,
+    save_config,
+    unique_download_path,
+)
+from fone_browser.dubbing import (
+    SubtitleCue,
+    clean_caption_text,
+    generate_sec_ms_gec_v2,
+    is_vietnamese_text,
+    merge_subtitle_cues,
+    parse_webvtt,
+    parse_youtube_json3,
+    prepare_dub_cues,
+)
+from fone_browser.dubbing_js import build_dubbing_controller_js
+from fone_browser.live_asr import VadSegmenter, check_asr_status, compute_pcm16_rms
+from fone_browser.media_tune import build_gst_feature_rank, configure_linux_tls_env
 from fone_browser.ram_monitor import measure_browser_memory
 from fone_browser.settings_page import render_settings_html
 from fone_browser.start_page import render_newtab_html
@@ -139,6 +157,10 @@ class TestAdBlockAndRamAndStartPage(unittest.TestCase):
         self.assertTrue(rank_user.startswith("av1dec:PRIMARY"))
         self.assertNotIn("av1dec:NONE", rank_user)
 
+        # Kiểm tra cấu hình TLS ưu tiên ECDHE tránh lỗi DH prime ngắn của GnuTLS
+        prio = configure_linux_tls_env()
+        self.assertIn("-DHE-RSA", prio)
+
     def test_ram_monitor(self) -> None:
         snap = measure_browser_memory()
         self.assertGreater(snap.total_mb, 0.0)
@@ -175,6 +197,39 @@ class TestAdBlockAndRamAndStartPage(unittest.TestCase):
         self.assertIn("Cài đặt Pod", doc)
         self.assertIn("foneSettings", doc)
         self.assertIn("140 MB", doc)
+        self.assertIn("download_ask_where", doc)
+        self.assertIn("choose_download_dir", doc)
+
+    def test_download_helpers_and_sqlite_downloads(self) -> None:
+        self.assertEqual(format_file_size(0), "")
+        self.assertEqual(format_file_size(512), "512 B")
+        self.assertEqual(format_file_size(1536), "1.5 KB")
+        self.assertEqual(format_file_size(2 * 1024 * 1024), "2.0 MB")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            p1 = unique_download_path(d, "report.pdf")
+            self.assertEqual(p1.name, "report.pdf")
+            p1.write_text("a")
+            p2 = unique_download_path(d, "report.pdf")
+            self.assertEqual(p2.name, "report (1).pdf")
+            p2.write_text("b")
+            p3 = unique_download_path(d, "../../report.pdf")
+            self.assertEqual(p3.name, "report (2).pdf")
+
+            st = BrowserStorage(d / "dl.db")
+            try:
+                dl_id = st.record_download("pod.deb", str(p1), "https://example.com/pod.deb", 1024, status="downloading")
+                self.assertGreater(dl_id, 0)
+                st.update_download(dl_id, total_bytes=2048, status="done")
+                rows = st.list_downloads(10)
+                self.assertEqual(len(rows), 1)
+                self.assertEqual(rows[0]["status"], "done")
+                self.assertEqual(rows[0]["total_bytes"], 2048)
+                st.delete_download_record(dl_id)
+                self.assertEqual(len(st.list_downloads(10)), 0)
+            finally:
+                st.close()
 
     def test_dnd_url_payload_parser(self) -> None:
         moz = "https://github.com/phuclt093\nGitHub Profile".encode("utf-16-le")
@@ -220,6 +275,77 @@ class TestAdBlockAndRamAndStartPage(unittest.TestCase):
             self.assertEqual(res["asset"]["name"], "fone_0.2.0_amd64.deb")
         finally:
             updater._fetch_json = orig
+
+
+class TestVietnameseDubbingAndAsr(unittest.TestCase):
+    def test_clean_and_vietnamese_detection(self) -> None:
+        self.assertEqual(clean_caption_text("<i>[Music]</i>  Xin chào ♪  thế giới!"), "Xin chào thế giới!")
+        self.assertTrue(is_vietnamese_text("Xin chào mọi người, hôm nay chúng ta học lập trình."))
+        self.assertFalse(is_vietnamese_text("Hello everyone, today we build a fast web browser."))
+
+    def test_parse_youtube_json3_and_merge_sentences(self) -> None:
+        sample = json.dumps({
+            "events": [
+                {"tStartMs": 1000, "dDurationMs": 1500, "segs": [{"utf8": "Hello everyone"}]},
+                {"tStartMs": 2500, "dDurationMs": 1600, "segs": [{"utf8": "welcome to Pod Browser."}]},
+                {"tStartMs": 4200, "dDurationMs": 1200, "segs": [{"utf8": "[Music]"}]},
+                {"tStartMs": 5500, "dDurationMs": 2000, "segs": [{"utf8": "It is super fast!"}]},
+            ]
+        })
+        cues = parse_youtube_json3(sample)
+        self.assertEqual(len(cues), 3)
+        merged = merge_subtitle_cues(cues)
+        self.assertEqual(len(merged), 2)
+        self.assertEqual(merged[0].text, "Hello everyone welcome to Pod Browser.")
+        self.assertEqual(merged[1].text, "It is super fast!")
+
+    def test_parse_webvtt_and_prepare_vi_skips_translate(self) -> None:
+        vtt = (
+            "WEBVTT\n\n"
+            "00:00:01.000 --> 00:00:03.000\n"
+            "Xin chào các bạn\n\n"
+            "00:00:03.200 --> 00:00:05.500\n"
+            "hôm nay trời rất đẹp.\n"
+        )
+        parsed = parse_webvtt(vtt)
+        self.assertEqual(len(parsed), 2)
+        ready, needs_tr = prepare_dub_cues("vtt", vtt, lang="auto")
+        self.assertFalse(needs_tr)
+        self.assertEqual(len(ready), 1)
+        self.assertIn("hôm nay trời rất đẹp.", ready[0]["text"])
+
+    def test_edge_gec_v2_token_format_and_controller_js(self) -> None:
+        tok = generate_sec_ms_gec_v2(1765784122.0)
+        parts = tok.split("-")
+        self.assertEqual(len(parts), 2)
+        self.assertEqual(len(parts[0]), 16)
+        self.assertEqual(len(parts[1]), 64)
+        js = build_dubbing_controller_js({"enabled": True, "bgVolume": 0.2, "rate": 1.05, "showSubtitles": True})
+        self.assertIn("window.__podDub", js)
+        self.assertIn("ytInitialPlayerResponse", js)
+
+    def test_live_asr_rms_and_vad_segmenter(self) -> None:
+        import struct
+        silence = struct.pack("<1600h", *([0] * 1600))
+        loud = struct.pack("<1600h", *([8000 if i % 2 == 0 else -8000 for i in range(1600)]))
+        self.assertAlmostEqual(compute_pcm16_rms(silence), 0.0)
+        self.assertGreater(compute_pcm16_rms(loud), 0.2)
+
+        vad = VadSegmenter(speech_threshold=0.02, min_speech_sec=0.3, max_speech_sec=3.0, silence_commit_sec=0.2)
+        emitted = None
+        for _ in range(5):  # 0.5s speech
+            self.assertIsNone(vad.feed(loud))
+        for _ in range(3):  # 0.3s silence -> commits phrase
+            out = vad.feed(silence)
+            if out is not None:
+                emitted = out
+                break
+        self.assertIsNotNone(emitted)
+        self.assertGreater(len(emitted), len(loud) * 5)
+
+        st = check_asr_status()
+        self.assertIn("ready", st)
+        self.assertIn("has_audio_capture", st)
 
 
 if __name__ == "__main__":

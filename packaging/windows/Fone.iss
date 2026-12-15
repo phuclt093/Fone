@@ -2,7 +2,7 @@
 ; Không cần quyền Admin, siêu nhẹ, dùng nhân Edge WebView2 có sẵn trên Windows 10/11.
 
 #ifndef AppVersion
-  #define AppVersion "0.1.16"
+  #define AppVersion "0.2.0"
 #endif
 
 [Setup]

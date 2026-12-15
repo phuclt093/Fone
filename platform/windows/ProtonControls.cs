@@ -25,6 +25,9 @@ namespace FoneBrowser
         public Panel Container;
         public Label Placeholder;
         public string CosmeticScriptId;
+        public bool DubEnabled;
+        public string DubStatus = "Đang tắt";
+        public string DubVideoKey = "";
     }
 
     internal sealed class VectorIconButton : Control
@@ -217,7 +220,7 @@ namespace FoneBrowser
             if (normalCount > 0)
             {
                 int ideal = (availForTabs - usedByPinned) / normalCount - 3;
-                normalW = Math.Max(110, Math.Min(210, ideal));
+                normalW = Math.Max(56, Math.Min(210, ideal));
             }
 
             int totalWidth = usedByPinned + normalCount * (normalW + 3) + 34;

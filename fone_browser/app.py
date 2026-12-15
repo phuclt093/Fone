@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import html as html_lib
 import json
 import os
@@ -29,7 +30,17 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, WebKit2  # noqa
 
 from . import ROOT_DIR, __version__  # noqa: E402
 from .adblock import FILTER_IDENTIFIER, build_content_blocker_json  # noqa: E402
-from .config import cache_dir, data_dir, load_config, save_config  # noqa: E402
+from .config import cache_dir, data_dir, format_file_size, load_config, save_config, unique_download_path  # noqa: E402
+from .dubbing import (  # noqa: E402
+    DEFAULT_DUB_VOICE,
+    DUB_VOICES,
+    fetch_url_text,
+    prepare_dub_cues,
+    synthesize_vietnamese_tts,
+    translate_to_vietnamese,
+)
+from .dubbing_js import build_dubbing_controller_js  # noqa: E402
+from .live_asr import LiveAudioDubber, check_asr_status, install_offline_asr_async  # noqa: E402
 from .ram_monitor import lower_child_priorities, measure_browser_memory  # noqa: E402
 from .settings_page import render_settings_html  # noqa: E402
 from .start_page import render_newtab_html  # noqa: E402
@@ -129,12 +140,21 @@ class BrowserTab:
         self.lite_mode = lite_mode
         self.pinned = False
         self.zoom_level = 1.0
+        self._tab_width = 210
+        self._is_active = False
         self.last_active_at = time.monotonic()
         self.is_loading = False
         self.progress = 0.0
         self._crash_times: List[float] = []
         self._related_view = related_view
         self._auto_load = auto_load
+
+        # Trạng thái Lồng tiếng tiếng Việt (0 token) riêng cho từng tab
+        self.dub_enabled = False
+        self.dub_status = "Đang tắt"
+        self._dub_video_key = ""
+        self._dub_live_dubber: Optional[LiveAudioDubber] = None
+        self._dub_tts_sem = threading.Semaphore(3)
 
         # Nội dung tab nằm trong Gtk.Stack
         self.container = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -272,13 +292,32 @@ class BrowserTab:
             self.close_btn.hide()
         else:
             sc.remove_class("pinned")
-            self.tab_widget.set_size_request(210, 32)
+            self._tab_width = -1
             if inner is not None:
                 inner.set_margin_start(10)
                 inner.set_margin_end(6)
             self.tab_label.show()
             self.close_btn.show()
+            self.set_tab_width(210)
         self.update_tab_label()
+
+    def set_tab_width(self, width: int) -> None:
+        """Tự co giãn chiều rộng tab theo toàn bộ thanh tiêu đề (không dùng scroll ngang)."""
+        if self.pinned:
+            return
+        w = max(54, min(215, int(width)))
+        if self._tab_width != w:
+            self._tab_width = w
+            self.tab_widget.set_size_request(w, 32)
+            inner = self.tab_widget.get_child()
+            if inner is not None:
+                inner.set_margin_start(6 if w < 96 else 10)
+                inner.set_margin_end(4 if w < 96 else 6)
+        show_close = self._is_active or (w >= 92)
+        if show_close:
+            self.close_btn.show()
+        else:
+            self.close_btn.hide()
 
     def _create_webview(self, related_view: Optional[WebKit2.WebView] = None) -> WebKit2.WebView:
         if related_view is not None:
@@ -291,6 +330,11 @@ class BrowserTab:
             try:
                 ucm.register_script_message_handler("foneSettings")
                 ucm.connect("script-message-received::foneSettings", self._on_settings_message)
+            except Exception:
+                pass
+            try:
+                ucm.register_script_message_handler("podDub")
+                ucm.connect("script-message-received::podDub", self._on_dub_message)
             except Exception:
                 pass
 
@@ -338,6 +382,223 @@ class BrowserTab:
                 self.window.handle_settings_message(payload, self)
         except Exception:
             pass
+
+    def _dub_cfg_dict(self, clear_cache: bool = False) -> dict:
+        return {
+            "enabled": self.dub_enabled,
+            "bgVolume": float(self.window.config.get("dub_bg_volume", 0.18)),
+            "rate": float(self.window.config.get("dub_rate", 1.05)),
+            "showSubtitles": bool(self.window.config.get("dub_show_subtitles", True)),
+            "clearAudioCache": bool(clear_cache),
+        }
+
+    def _run_dub_js(self, js_code: str) -> None:
+        if self.webview is None:
+            return
+        try:
+            self.webview.run_javascript(js_code, None, None, None)
+        except Exception:
+            pass
+
+    def _set_dub_status(self, status: str) -> None:
+        self.dub_status = status
+        GLib.idle_add(self.window._refresh_dub_popover_status, self, status)
+
+    def set_dubbing_enabled(self, enabled: bool) -> None:
+        enabled = bool(enabled)
+        self.dub_enabled = enabled
+        if not enabled:
+            self._stop_live_asr()
+            self._set_dub_status("Đang tắt")
+            self._run_dub_js("if(window.__podDub){window.__podDub.configure({enabled:false});}")
+        else:
+            self._set_dub_status("Đang tìm video trên trang…")
+            self.inject_dubbing_controller(clear_cache=False)
+        self.window.sync_toolbar(self)
+
+    def inject_dubbing_controller(self, clear_cache: bool = False) -> None:
+        if self.webview is None or is_internal_url(self.url):
+            return
+        js = build_dubbing_controller_js(self._dub_cfg_dict(clear_cache=clear_cache))
+        self._run_dub_js(js)
+
+    def push_dub_config(self, clear_cache: bool = False) -> None:
+        if not self.dub_enabled or self.webview is None:
+            return
+        cfg_json = json.dumps(self._dub_cfg_dict(clear_cache=clear_cache), ensure_ascii=False)
+        self._run_dub_js(f"if(window.__podDub){{window.__podDub.configure({cfg_json});}}")
+
+    def start_live_asr(self) -> Tuple[bool, str]:
+        self._stop_live_asr()
+        if not self.dub_enabled:
+            self.dub_enabled = True
+            self.inject_dubbing_controller()
+            self.window.sync_toolbar(self)
+
+        def _on_live_audio(vi_text: str, mp3_bytes: bytes) -> None:
+            if not self.dub_enabled or not mp3_bytes:
+                return
+            b64 = base64.b64encode(mp3_bytes).decode("ascii")
+            payload = json.dumps(
+                {"text": vi_text, "dataUrl": f"data:audio/mpeg;base64,{b64}"},
+                ensure_ascii=False,
+            )
+            GLib.idle_add(
+                self._run_dub_js,
+                f"if(window.__podDub){{window.__podDub.onLiveAudio({payload});}}",
+            )
+
+        def _on_live_status(msg: str) -> None:
+            self._set_dub_status(msg)
+
+        dubber = LiveAudioDubber(
+            get_voice=lambda: str(self.window.config.get("dub_voice", DEFAULT_DUB_VOICE)),
+            get_rate=lambda: float(self.window.config.get("dub_rate", 1.05)),
+            get_custom_tts_url=lambda: str(self.window.config.get("dub_custom_tts_url", "")),
+            on_audio=_on_live_audio,
+            on_status=_on_live_status,
+        )
+        ok, msg = dubber.start()
+        if ok:
+            self._dub_live_dubber = dubber
+            self._set_dub_status(msg)
+        else:
+            self._set_dub_status(msg)
+        return ok, msg
+
+    def _stop_live_asr(self) -> None:
+        if self._dub_live_dubber is not None:
+            try:
+                self._dub_live_dubber.stop()
+            except Exception:
+                pass
+            self._dub_live_dubber = None
+
+    def stop_dubbing(self) -> None:
+        self.dub_enabled = False
+        self._stop_live_asr()
+        self.dub_status = "Đang tắt"
+
+    def _on_dub_message(self, _ucm, js_result) -> None:
+        if not self.dub_enabled:
+            return
+        try:
+            val = js_result.get_js_value()
+            raw = val.to_string() if val is not None else ""
+            msg = json.loads(raw) if raw else None
+        except Exception:
+            return
+        if not isinstance(msg, dict):
+            return
+
+        mtype = msg.get("type", "")
+        video_key = str(msg.get("videoKey", ""))
+        if video_key:
+            self._dub_video_key = video_key
+
+        if mtype == "status":
+            detail = str(msg.get("detail", ""))
+            if detail:
+                self._set_dub_status(detail)
+        elif mtype == "captions":
+            self._stop_live_asr()
+            fmt = str(msg.get("format", "json3"))
+            lang = str(msg.get("lang", "auto"))
+            raw_data = msg.get("raw")
+            self._set_dub_status("Đang chuẩn hóa & dịch phụ đề tiếng Việt…")
+
+            def _prep() -> None:
+                try:
+                    cues, _needs = prepare_dub_cues(fmt=fmt, raw=raw_data, lang=lang, translate_first_n=35)
+                except Exception:
+                    cues = []
+                if not self.dub_enabled or (video_key and video_key != self._dub_video_key):
+                    return
+                if not cues:
+                    self._handle_no_captions(video_key)
+                    return
+                self._set_dub_status(f"Đang lồng tiếng theo phụ đề ({len(cues)} câu · 0 độ trễ)")
+                payload = json.dumps({"cues": cues, "videoKey": video_key}, ensure_ascii=False)
+                GLib.idle_add(
+                    self._run_dub_js,
+                    f"if(window.__podDub){{window.__podDub.onCuesReady({payload});}}",
+                )
+
+            threading.Thread(target=_prep, name="pod-dub-prep", daemon=True).start()
+        elif mtype == "fetch_track_url":
+            track_url = str(msg.get("trackUrl", ""))
+            referer = str(msg.get("referer", ""))
+            lang = str(msg.get("lang", "auto"))
+
+            def _fetch_vtt() -> None:
+                try:
+                    vtt_text = fetch_url_text(track_url, referer=referer)
+                    cues, _needs = prepare_dub_cues(fmt="vtt", raw=vtt_text, lang=lang, translate_first_n=35)
+                except Exception:
+                    cues = []
+                if not self.dub_enabled or (video_key and video_key != self._dub_video_key):
+                    return
+                if not cues:
+                    self._handle_no_captions(video_key)
+                    return
+                self._set_dub_status(f"Đang lồng tiếng theo phụ đề ({len(cues)} câu · 0 độ trễ)")
+                payload = json.dumps({"cues": cues, "videoKey": video_key}, ensure_ascii=False)
+                GLib.idle_add(
+                    self._run_dub_js,
+                    f"if(window.__podDub){{window.__podDub.onCuesReady({payload});}}",
+                )
+
+            threading.Thread(target=_fetch_vtt, name="pod-dub-vtt", daemon=True).start()
+        elif mtype == "no_captions":
+            self._handle_no_captions(video_key)
+        elif mtype == "tts_req":
+            cue_id = msg.get("id")
+            text = str(msg.get("text", ""))
+            already_tr = bool(msg.get("translated", True))
+
+            def _synth() -> None:
+                with self._dub_tts_sem:
+                    if not self.dub_enabled or (video_key and video_key != self._dub_video_key):
+                        return
+                    vi_text = text if already_tr else translate_to_vietnamese(text)
+                    try:
+                        mp3_bytes, _prov = synthesize_vietnamese_tts(
+                            vi_text,
+                            voice=str(self.window.config.get("dub_voice", DEFAULT_DUB_VOICE)),
+                            rate=float(self.window.config.get("dub_rate", 1.05)),
+                            custom_tts_url=str(self.window.config.get("dub_custom_tts_url", "")),
+                        )
+                    except Exception:
+                        mp3_bytes = b""
+                    if not self.dub_enabled or (video_key and video_key != self._dub_video_key):
+                        return
+                    data_url = (
+                        f"data:audio/mpeg;base64,{base64.b64encode(mp3_bytes).decode('ascii')}"
+                        if mp3_bytes
+                        else ""
+                    )
+                    payload = json.dumps(
+                        {"id": cue_id, "text": vi_text, "dataUrl": data_url, "videoKey": video_key},
+                        ensure_ascii=False,
+                    )
+                    GLib.idle_add(
+                        self._run_dub_js,
+                        f"if(window.__podDub){{window.__podDub.onTtsReady({payload});}}",
+                    )
+
+            threading.Thread(target=_synth, name="pod-dub-tts", daemon=True).start()
+
+    def _handle_no_captions(self, video_key: str) -> None:
+        if not self.dub_enabled or (video_key and video_key != self._dub_video_key):
+            return
+        if not bool(self.window.config.get("dub_auto_live_asr", True)):
+            self._set_dub_status("Video không có phụ đề (bật AI Nghe trực tiếp trong menu 🎙)")
+            return
+        st = check_asr_status()
+        if st["ready"]:
+            self.start_live_asr()
+        else:
+            self._set_dub_status("Video không có phụ đề · Bấm 🎙 để cài AI Nghe Offline (0 token)")
 
     def _set_default_favicon(self) -> None:
         low = (self.url or "").strip().lower()
@@ -437,6 +698,7 @@ class BrowserTab:
             return False
         if self.window.current_tab() is self:
             return False
+        self.stop_dubbing()
         self.webview.stop_loading()
         self.container.remove(self.webview)
         self.webview.destroy()
@@ -492,11 +754,17 @@ class BrowserTab:
         return self.lite_mode
 
     def set_active_style(self, active: bool) -> None:
+        self._is_active = bool(active)
         sc = self.tab_widget.get_style_context()
         if active:
             sc.add_class("active")
         else:
             sc.remove_class("active")
+        if not self.pinned:
+            if self._is_active or self._tab_width >= 92:
+                self.close_btn.show()
+            else:
+                self.close_btn.hide()
 
     def update_tab_label(self) -> None:
         text = self.title or display_host(self.url)
@@ -531,6 +799,8 @@ class BrowserTab:
                 if not self.window.is_private:
                     self.window.storage.record_visit(uri, title)
                     self.window._completions_dirty = True
+                if self.dub_enabled:
+                    GLib.timeout_add(450, lambda: (self.inject_dubbing_controller(), False)[1])
             self.update_tab_label()
         self.window.sync_toolbar(self)
 
@@ -766,6 +1036,22 @@ class FoneWindow(Gtk.ApplicationWindow):
         self._active_tab: Optional[BrowserTab] = None
         self.closed_tabs: List[Dict[str, str]] = []
         self.downloads: List[Dict] = []
+        self._dl_popover_widgets: Optional[Dict] = None
+        if not self.is_private:
+            for rec in self.storage.list_downloads(30):
+                self.downloads.append({
+                    "id": rec.get("id", 0),
+                    "name": rec.get("name", ""),
+                    "path": rec.get("path", ""),
+                    "url": rec.get("url", ""),
+                    "total_bytes": int(rec.get("total_bytes") or 0),
+                    "received_bytes": int(rec.get("total_bytes") or 0),
+                    "progress": 1.0 if rec.get("status") == "done" else 0.0,
+                    "done": rec.get("status") == "done",
+                    "failed": rec.get("status") == "failed",
+                    "cancelled": rec.get("status") == "cancelled",
+                    "_dl": None,
+                })
         self.last_ram_mb: float = 0.0
         self._ram_measuring = False
         self._hint_timer_id = 0
@@ -778,6 +1064,11 @@ class FoneWindow(Gtk.ApplicationWindow):
         self._last_can_back: Optional[bool] = None
         self._last_can_fwd: Optional[bool] = None
         self._last_zoom_pct: Optional[int] = None
+        self._last_dub_state: Optional[bool] = None
+        self._dub_popover_status_label: Optional[Gtk.Label] = None
+        self._dub_popover_tab: Optional[BrowserTab] = None
+        self._asr_installing = False
+        self._last_alloc_width = 0
         self._completions_dirty = True
         self._prefetched_hosts: Set[str] = set()
         self._globe_dark_pb = _make_globe_pixbuf(True)
@@ -920,21 +1211,16 @@ class FoneWindow(Gtk.ApplicationWindow):
             pass
 
     def _build_ui(self) -> None:
-        # ---- 1. CSD HEADERBAR: Tích hợp dải tab + nút + + RAM chip (tuỳ chọn) + nút cửa sổ trên 1 hàng ----
+        # ---- 1. CSD HEADERBAR: Dải tab tràn hết chiều rộng tự co giãn (KHÔNG scroll ngang) + nút + + RAM chip + nút cửa sổ ----
         header = Gtk.HeaderBar()
         header.set_show_close_button(True)
         header.set_has_subtitle(False)
         header.get_style_context().add_class("fone-headerbar")
 
-        tab_scroll = Gtk.ScrolledWindow()
-        tab_scroll.get_style_context().add_class("fone-tab-scroll")
-        tab_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
-        tab_scroll.set_overlay_scrolling(True)
-        tab_scroll.set_hexpand(True)
-        tab_scroll.set_valign(Gtk.Align.CENTER)
-
         self.tabs_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
         self.tabs_box.set_valign(Gtk.Align.CENTER)
+        self.tabs_box.set_halign(Gtk.Align.FILL)
+        self.tabs_box.set_hexpand(True)
         self.btn_add_tab = Gtk.Button()
         self.btn_add_tab.set_image(_sym_icon("list-add-symbolic", Gtk.IconSize.MENU))
         self.btn_add_tab.set_relief(Gtk.ReliefStyle.NONE)
@@ -947,12 +1233,11 @@ class FoneWindow(Gtk.ApplicationWindow):
         self.btn_add_tab.connect("drag-data-received", self._on_newtab_drop_received)
         self.tabs_box.pack_start(self.btn_add_tab, False, False, 0)
 
-        tab_scroll.add(self.tabs_box)
-        tab_scroll.drag_dest_set(Gtk.DestDefaults.ALL, _URL_DROP_TARGETS, Gdk.DragAction.COPY | Gdk.DragAction.LINK)
-        tab_scroll.connect("drag-data-received", self._on_newtab_drop_received)
-        header.pack_start(tab_scroll)
-        # Đặt custom_title trống để HeaderBar không chừa khoảng chữ tiêu đề ở giữa
-        header.set_custom_title(Gtk.Box())
+        self.tabs_box.drag_dest_set(Gtk.DestDefaults.ALL, _URL_DROP_TARGETS, Gdk.DragAction.COPY | Gdk.DragAction.LINK)
+        self.tabs_box.connect("drag-data-received", self._on_newtab_drop_received)
+        # Đặt trực tiếp tabs_box làm custom_title tràn hết chiều ngang HeaderBar (không bị cắt giữa 50% & không có scrollbar)
+        header.set_custom_title(self.tabs_box)
+        self.connect("size-allocate", self._on_window_size_allocate)
 
         self.btn_ram = Gtk.Button(label="… MB")
         self.btn_ram.set_relief(Gtk.ReliefStyle.NONE)
@@ -1075,9 +1360,15 @@ class FoneWindow(Gtk.ApplicationWindow):
 
         tb.pack_start(self.omnibox_wrap, True, True, 8)
 
+        self.btn_dub = self._make_sym_btn(
+            "audio-input-microphone-symbolic",
+            "Lồng tiếng tiếng Việt (0 token · Miễn phí)",
+            self._show_dub_popover,
+        )
         self.btn_downloads = self._make_sym_btn("folder-download-symbolic", "Tệp đã tải", self._show_downloads_popover)
         self.btn_menu = self._make_sym_btn("open-menu-symbolic", "Menu Pod", self._show_main_menu)
 
+        tb.pack_start(self.btn_dub, False, False, 0)
         tb.pack_start(self.btn_downloads, False, False, 0)
         tb.pack_start(self.btn_menu, False, False, 0)
 
@@ -1404,6 +1695,7 @@ class FoneWindow(Gtk.ApplicationWindow):
         # Đặt tab mới ngay trước nút '+'
         self.tabs_box.pack_start(tab.tab_widget, False, False, 0)
         self.tabs_box.reorder_child(self.btn_add_tab, len(self.tabs))
+        self._relayout_tab_widths()
         if switch or self._active_tab is None:
             self.select_tab(tab)
         return tab
@@ -1430,6 +1722,7 @@ class FoneWindow(Gtk.ApplicationWindow):
         if not is_internal_url(tab.url):
             self.closed_tabs.append({"url": tab.url, "title": tab.title})
             self.closed_tabs = self.closed_tabs[-20:]
+        tab.stop_dubbing()
         if tab.webview is not None:
             tab.webview.stop_loading()
             tab.webview.destroy()
@@ -1446,6 +1739,26 @@ class FoneWindow(Gtk.ApplicationWindow):
         elif was_active:
             next_idx = min(idx, len(self.tabs) - 1)
             self.select_tab(self.tabs[next_idx])
+        self._relayout_tab_widths()
+
+    def _on_window_size_allocate(self, _win: Gtk.Widget, alloc: Gdk.Rectangle) -> None:
+        if alloc.width > 100 and abs(alloc.width - self._last_alloc_width) >= 6:
+            self._last_alloc_width = alloc.width
+            self._relayout_tab_widths()
+
+    def _relayout_tab_widths(self) -> None:
+        """Tính lại chiều rộng tab để luôn tràn đều 100% thanh tiêu đề mà không bao giờ phải cuộn ngang."""
+        normal_tabs = [t for t in self.tabs if not t.pinned]
+        if not normal_tabs:
+            return
+        pinned_count = len(self.tabs) - len(normal_tabs)
+        win_w = self._last_alloc_width or self.get_allocated_width() or self.get_size()[0] or 1280
+        ram_reserve = 96 if self.btn_ram.get_visible() else 0
+        # Chừa không gian cho nút cửa sổ (— □ ×), chip RAM (nếu bật), tab ghim và nút '+'
+        avail = max(240, win_w - 156 - ram_reserve - pinned_count * 40 - 44)
+        per_tab = max(54, min(215, (avail // len(normal_tabs)) - 3))
+        for t in normal_tabs:
+            t.set_tab_width(per_tab)
 
     def reopen_last_closed_tab(self) -> None:
         if not self.closed_tabs:
@@ -1584,6 +1897,17 @@ class FoneWindow(Gtk.ApplicationWindow):
             else:
                 self.btn_zoom_pill.hide()
 
+        dub_on = bool(tab.dub_enabled)
+        if self._last_dub_state is not dub_on:
+            self._last_dub_state = dub_on
+            dsc = self.btn_dub.get_style_context()
+            if dub_on:
+                dsc.add_class("fone-dub-active")
+                self.btn_dub.set_tooltip_text("Đang lồng tiếng tiếng Việt · Bấm để tùy chỉnh")
+            else:
+                dsc.remove_class("fone-dub-active")
+                self.btn_dub.set_tooltip_text("Lồng tiếng tiếng Việt cho mọi video (0 token · Miễn phí)")
+
     def update_progress(self, fraction: float, loading: bool) -> None:
         if loading and 0.0 < fraction < 1.0:
             self.progress_bar.set_fraction(fraction)
@@ -1693,6 +2017,218 @@ class FoneWindow(Gtk.ApplicationWindow):
         box.show_all()
         pop.popup()
 
+    def _refresh_dub_popover_status(self, tab: BrowserTab, status: str) -> bool:
+        if self._dub_popover_tab is tab and self._dub_popover_status_label is not None:
+            try:
+                self._dub_popover_status_label.set_text(status)
+            except Exception:
+                pass
+        return False
+
+    def _show_dub_popover(self, button: Gtk.Widget) -> None:
+        tab = self.current_tab()
+        pop = Gtk.Popover.new(button)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
+        box.set_border_width(14)
+        box.set_size_request(320, -1)
+
+        hdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        title = Gtk.Label(label="Lồng tiếng tiếng Việt")
+        title.set_xalign(0.0)
+        title.get_style_context().add_class("fone-pop-title")
+        hdr.pack_start(title, True, True, 0)
+        pill = Gtk.Label(label="0 TOKEN · MIỄN PHÍ")
+        pill.get_style_context().add_class("fone-dub-pill")
+        hdr.pack_end(pill, False, False, 0)
+        box.pack_start(hdr, False, False, 0)
+
+        sub = Gtk.Label(label="Giọng đọc Neural truyền cảm cho YouTube & mọi trang video.")
+        sub.set_xalign(0.0)
+        sub.set_line_wrap(True)
+        sub.set_max_width_chars(40)
+        sub.get_style_context().add_class("fone-pop-sub")
+        box.pack_start(sub, False, False, 0)
+
+        # Trạng thái trực tiếp
+        status_lbl = Gtk.Label(label=(tab.dub_status if tab else "Đang tắt"))
+        status_lbl.set_xalign(0.0)
+        status_lbl.set_line_wrap(True)
+        status_lbl.set_max_width_chars(38)
+        status_lbl.get_style_context().add_class("fone-dub-status")
+        box.pack_start(status_lbl, False, False, 0)
+        self._dub_popover_tab = tab
+        self._dub_popover_status_label = status_lbl
+        pop.connect("closed", lambda _p: setattr(self, "_dub_popover_status_label", None))
+
+        # Switch bật/tắt lồng tiếng cho tab hiện tại
+        row_on = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        row_on.pack_start(Gtk.Label(label="Bật lồng tiếng cho tab này", xalign=0.0), True, True, 0)
+        sw_on = Gtk.Switch()
+        sw_on.set_active(bool(tab and tab.dub_enabled))
+        sw_on.set_sensitive(bool(tab and not is_internal_url(tab.url)))
+
+        def _on_toggle(_w, st):
+            if tab:
+                tab.set_dubbing_enabled(st)
+            return False
+
+        sw_on.connect("state-set", _on_toggle)
+        row_on.pack_end(sw_on, False, False, 0)
+        box.pack_start(row_on, False, False, 0)
+
+        box.pack_start(Gtk.Separator(), False, False, 2)
+
+        # Chọn giọng đọc Neural
+        row_voice = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        row_voice.pack_start(Gtk.Label(label="Giọng đọc", xalign=0.0), False, False, 0)
+        combo_voice = Gtk.ComboBoxText()
+        cur_voice = str(self.config.get("dub_voice", DEFAULT_DUB_VOICE))
+        active_idx = 0
+        for idx, (vid, vlabel) in enumerate(DUB_VOICES):
+            combo_voice.append(vid, vlabel)
+            if vid == cur_voice:
+                active_idx = idx
+        combo_voice.set_active(active_idx)
+
+        def _on_voice_changed(cb):
+            vid = cb.get_active_id() or DEFAULT_DUB_VOICE
+            self.config["dub_voice"] = vid
+            save_config(self.config)
+            if tab and tab.dub_enabled:
+                tab.push_dub_config(clear_cache=True)
+
+        combo_voice.connect("changed", _on_voice_changed)
+        row_voice.pack_end(combo_voice, True, True, 0)
+        box.pack_start(row_voice, False, False, 0)
+
+        # Thanh trượt âm lượng nền video gốc (Audio Ducking)
+        bg_val = int(round(float(self.config.get("dub_bg_volume", 0.18)) * 100))
+        lbl_bg = Gtk.Label(label=f"Âm nền video gốc: {bg_val}%", xalign=0.0)
+        lbl_bg.get_style_context().add_class("fone-pop-sub")
+        box.pack_start(lbl_bg, False, False, 0)
+        sc_bg = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 60, 5)
+        sc_bg.set_draw_value(False)
+        sc_bg.set_value(bg_val)
+
+        def _on_bg_changed(scale):
+            v = int(round(scale.get_value()))
+            lbl_bg.set_text(f"Âm nền video gốc: {v}%")
+            self.config["dub_bg_volume"] = round(v / 100.0, 2)
+            save_config(self.config)
+            if tab and tab.dub_enabled:
+                tab.push_dub_config(clear_cache=False)
+
+        sc_bg.connect("value-changed", _on_bg_changed)
+        box.pack_start(sc_bg, False, False, 0)
+
+        # Thanh trượt tốc độ đọc
+        rate_val = float(self.config.get("dub_rate", 1.05))
+        lbl_rate = Gtk.Label(label=f"Tốc độ đọc: {rate_val:.2f}x", xalign=0.0)
+        lbl_rate.get_style_context().add_class("fone-pop-sub")
+        box.pack_start(lbl_rate, False, False, 0)
+        sc_rate = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.85, 1.40, 0.05)
+        sc_rate.set_draw_value(False)
+        sc_rate.set_value(rate_val)
+
+        def _on_rate_changed(scale):
+            r = round(scale.get_value(), 2)
+            lbl_rate.set_text(f"Tốc độ đọc: {r:.2f}x")
+            self.config["dub_rate"] = r
+            save_config(self.config)
+            if tab and tab.dub_enabled:
+                tab.push_dub_config(clear_cache=False)
+
+        sc_rate.connect("value-changed", _on_rate_changed)
+        box.pack_start(sc_rate, False, False, 0)
+
+        # Hiện thanh phụ đề tiếng Việt
+        chk_sub = Gtk.CheckButton(label="Hiện thanh phụ đề tiếng Việt trên video")
+        chk_sub.set_active(bool(self.config.get("dub_show_subtitles", True)))
+
+        def _on_sub_toggled(cb):
+            self.config["dub_show_subtitles"] = bool(cb.get_active())
+            save_config(self.config)
+            if tab and tab.dub_enabled:
+                tab.push_dub_config(clear_cache=False)
+
+        chk_sub.connect("toggled", _on_sub_toggled)
+        box.pack_start(chk_sub, False, False, 0)
+
+        box.pack_start(Gtk.Separator(), False, False, 2)
+
+        # Tầng 2 — AI Nghe trực tiếp Offline (0 token) cho video không có phụ đề
+        asr_title = Gtk.Label(label="AI Nghe trực tiếp (Video không phụ đề · Offline)", xalign=0.0)
+        asr_title.get_style_context().add_class("fone-pop-title")
+        box.pack_start(asr_title, False, False, 0)
+
+        row_auto_asr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        row_auto_asr.pack_start(Gtk.Label(label="Tự nghe khi video không có phụ đề", xalign=0.0), True, True, 0)
+        sw_asr = Gtk.Switch()
+        sw_asr.set_active(bool(self.config.get("dub_auto_live_asr", True)))
+
+        def _on_auto_asr(_w, st):
+            self.config["dub_auto_live_asr"] = bool(st)
+            save_config(self.config)
+            return False
+
+        sw_asr.connect("state-set", _on_auto_asr)
+        row_auto_asr.pack_end(sw_asr, False, False, 0)
+        box.pack_start(row_auto_asr, False, False, 0)
+
+        asr_st = check_asr_status()
+        if asr_st["ready"]:
+            btn_live = Gtk.Button(label="Bật AI Nghe trực tiếp cho tab này ngay")
+            btn_live.get_style_context().add_class("fone-pop-primary")
+            btn_live.set_sensitive(bool(tab and not is_internal_url(tab.url)))
+
+            def _start_live(_b):
+                if tab:
+                    sw_on.set_active(True)
+                    tab.start_live_asr()
+
+            btn_live.connect("clicked", _start_live)
+            box.pack_start(btn_live, False, False, 2)
+        else:
+            btn_install = Gtk.Button(
+                label="Đang cài AI Offline…" if self._asr_installing else "Cài bộ AI Nghe Offline (~145 MB · 0 token)"
+            )
+            btn_install.get_style_context().add_class("fone-pop-primary")
+            btn_install.set_sensitive(not self._asr_installing)
+
+            def _do_install(_b):
+                if self._asr_installing:
+                    return
+                self._asr_installing = True
+                btn_install.set_sensitive(False)
+                btn_install.set_label("Đang cài AI Offline…")
+
+                def _prog(m):
+                    GLib.idle_add(status_lbl.set_text, m)
+
+                def _done(ok, m):
+                    def _ui():
+                        self._asr_installing = False
+                        status_lbl.set_text(m)
+                        if ok:
+                            btn_install.set_label("Đã cài xong AI Offline! Bấm để nghe ngay")
+                            btn_install.set_sensitive(True)
+                            self.show_floating_hint("Đã cài xong AI Nghe trực tiếp Offline (0 token)!")
+                        else:
+                            btn_install.set_label("Thử cài lại AI Offline")
+                            btn_install.set_sensitive(True)
+                        return False
+
+                    GLib.idle_add(_ui)
+
+                install_offline_asr_async(on_progress=_prog, on_done=_done)
+
+            btn_install.connect("clicked", _do_install)
+            box.pack_start(btn_install, False, False, 2)
+
+        pop.add(box)
+        box.show_all()
+        pop.popup()
+
     def _show_main_menu(self, button: Gtk.Widget) -> None:
         pop = Gtk.Popover.new(button)
         pop.set_transitions_enabled(False)
@@ -1768,6 +2304,7 @@ class FoneWindow(Gtk.ApplicationWindow):
         box.show_all()
         pop.popup()
 
+
     def _toggle_fullscreen(self) -> None:
         if self._is_fullscreen:
             self.unfullscreen()
@@ -1832,6 +2369,7 @@ class FoneWindow(Gtk.ApplicationWindow):
         for pos, t in enumerate(self.tabs):
             self.tabs_box.reorder_child(t.tab_widget, pos)
         self.tabs_box.reorder_child(self.btn_add_tab, len(self.tabs))
+        self._relayout_tab_widths()
 
     def _close_other_tabs(self, keep: BrowserTab) -> None:
         targets = [t for t in list(self.tabs) if t is not keep and not t.pinned]
@@ -2087,6 +2625,7 @@ class FoneWindow(Gtk.ApplicationWindow):
         for pos, t in enumerate(self.tabs):
             self.tabs_box.reorder_child(t.tab_widget, pos)
         self.tabs_box.reorder_child(self.btn_add_tab, len(self.tabs))
+        self._relayout_tab_widths()
 
     def _extract_drop_url_title(self, selection: Gtk.SelectionData, info: int) -> Tuple[str, str]:
         if info == _DND_TAB:
@@ -2389,6 +2928,7 @@ class FoneWindow(Gtk.ApplicationWindow):
             self.btn_ram.show()
         else:
             self.btn_ram.hide()
+        self._relayout_tab_widths()
 
     def _set_show_ram_badge(self, enabled: bool) -> None:
         self.config["show_ram_badge"] = bool(enabled)
@@ -2593,77 +3133,519 @@ class FoneWindow(Gtk.ApplicationWindow):
         self.sync_toolbar(tab)
         self.show_floating_hint("Thu phóng: 100%")
 
-    # ---- Quản lý Tải xuống ----
+    # ---- Quản lý Tải xuống (chuẩn Firefox: Hỏi nơi lưu, chọn thư mục, chuột phải trỏ tệp) ----
+    def _default_download_dir(self) -> Path:
+        d = Path(self.config.get("download_dir") or (Path.home() / "Downloads")).expanduser()
+        d.mkdir(parents=True, exist_ok=True)
+        return d
+
+    def _reveal_in_file_manager(self, file_path: str) -> None:
+        """Mở trình quản lý tệp và trỏ/chọn sẵn đúng tệp đã tải (DBus FileManager1 + fallback)."""
+        p = Path(file_path).expanduser() if file_path else self._default_download_dir()
+        if p.is_file():
+            uri = p.resolve().as_uri()
+            # Ưu tiên DBus org.freedesktop.FileManager1.ShowItems (hỗ trợ Nemo/Linux Mint, Nautilus, Dolphin, Thunar)
+            try:
+                res = subprocess.run(
+                    [
+                        "gdbus", "call", "--session",
+                        "--dest", "org.freedesktop.FileManager1",
+                        "--object-path", "/org/freedesktop/FileManager1",
+                        "--method", "org.freedesktop.FileManager1.ShowItems",
+                        f"['{uri}']", "",
+                    ],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=2.5,
+                )
+                if res.returncode == 0:
+                    return
+            except Exception:
+                pass
+            try:
+                subprocess.Popen(["xdg-open", str(p.parent)])
+                return
+            except Exception:
+                pass
+        elif p.parent.is_dir():
+            try:
+                subprocess.Popen(["xdg-open", str(p.parent)])
+                return
+            except Exception:
+                pass
+        else:
+            try:
+                subprocess.Popen(["xdg-open", str(self._default_download_dir())])
+                return
+            except Exception:
+                pass
+        self.show_floating_hint("Không mở được thư mục chứa tệp.")
+
+    def _open_downloaded_file(self, entry: Dict) -> None:
+        path = str(entry.get("path") or "")
+        if not path or not Path(path).exists():
+            self.show_floating_hint("Tệp không còn tồn tại (có thể đã bị xóa hoặc di chuyển).")
+            return
+        try:
+            subprocess.Popen(["xdg-open", path])
+        except Exception as exc:
+            self.show_floating_hint(f"Không mở được tệp: {exc}")
+
+    def _delete_downloaded_file(self, entry: Dict) -> None:
+        path = str(entry.get("path") or "")
+        if path and Path(path).exists():
+            trashed = False
+            try:
+                r = subprocess.run(["gio", "trash", path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
+                trashed = (r.returncode == 0)
+            except Exception:
+                trashed = False
+            if not trashed:
+                try:
+                    os.remove(path)
+                except OSError as exc:
+                    self.show_floating_hint(f"Không xóa được tệp: {exc}")
+                    return
+        self._remove_download_entry(entry)
+        self.show_floating_hint(f"Đã xóa tệp: {entry.get('name', '')}")
+
+    def _remove_download_entry(self, entry: Dict) -> None:
+        if entry in self.downloads:
+            self.downloads.remove(entry)
+        if not self.is_private and entry.get("id"):
+            self.storage.delete_download_record(int(entry["id"]))
+        self._refresh_open_downloads_popover()
+
+    def _clear_finished_downloads(self) -> None:
+        active = [d for d in self.downloads if not d.get("done") and not d.get("failed") and not d.get("cancelled")]
+        self.downloads = active
+        if not self.is_private:
+            self.storage.clear_downloads()
+        self._refresh_open_downloads_popover()
+        self.show_floating_hint("Đã xóa danh sách tải xuống.")
+
+    def _choose_download_dir(self, source_tab: Optional[BrowserTab] = None) -> Optional[str]:
+        dlg = Gtk.FileChooserDialog(
+            title="Chọn thư mục lưu tệp tải xuống",
+            parent=self,
+            action=Gtk.FileChooserAction.SELECT_FOLDER,
+        )
+        dlg.add_buttons(
+            Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
+            "Chọn thư mục này", Gtk.ResponseType.OK,
+        )
+        try:
+            dlg.set_current_folder(str(self._default_download_dir()))
+        except Exception:
+            pass
+        resp = dlg.run()
+        chosen = dlg.get_filename() if resp == Gtk.ResponseType.OK else None
+        dlg.destroy()
+        if chosen and os.path.isdir(chosen):
+            self.config["download_dir"] = chosen
+            save_config(self.config)
+            self.show_floating_hint(f"Thư mục tải xuống mới: {chosen}")
+            js_dir = json.dumps(chosen, ensure_ascii=False)
+            for t in self.tabs:
+                if (t.url or "").strip().lower() in ("pod://settings", "fone://settings") and t.webview is not None:
+                    try:
+                        t.webview.run_javascript(f"if(window.__podUpdateDownloadDir){{window.__podUpdateDownloadDir({js_dir});}}", None, None, None)
+                    except Exception:
+                        pass
+            self._refresh_open_downloads_popover()
+            return chosen
+        return None
+
+    def _refresh_open_downloads_popover(self) -> None:
+        w = self._dl_popover_widgets
+        if not w:
+            return
+        pop = w.get("popover")
+        if pop is None or not pop.get_visible():
+            self._dl_popover_widgets = None
+            return
+        builder = w.get("rebuild")
+        if callable(builder):
+            try:
+                builder()
+            except Exception:
+                pass
+
     def _on_download_started(self, _ctx: WebKit2.WebContext, dl: WebKit2.Download) -> None:
-        dl_dir = Path(self.config.get("download_dir") or (Path.home() / "Downloads"))
-        dl_dir.mkdir(parents=True, exist_ok=True)
-        entry = {"name": "Đang chuẩn bị…", "path": "", "progress": 0.0, "done": False, "failed": False}
+        dl_dir = self._default_download_dir()
+        req_uri = ""
+        try:
+            req = dl.get_request()
+            if req is not None:
+                req_uri = req.get_uri() or ""
+        except Exception:
+            req_uri = ""
+
+        entry: Dict = {
+            "id": 0,
+            "name": "Đang chuẩn bị…",
+            "path": "",
+            "url": req_uri,
+            "total_bytes": 0,
+            "received_bytes": 0,
+            "progress": 0.0,
+            "done": False,
+            "failed": False,
+            "cancelled": False,
+            "_dl": dl,
+        }
         self.downloads.insert(0, entry)
-        self.downloads = self.downloads[:20]
+        self.downloads = self.downloads[:30]
 
         def on_decide_dest(download: WebKit2.Download, suggested: str) -> bool:
-            safe_name = os.path.basename(unquote(suggested or "download.bin")) or "download.bin"
-            dest = dl_dir / safe_name
-            stem, suf = dest.stem, dest.suffix
-            idx = 1
-            while dest.exists():
-                dest = dl_dir / f"{stem} ({idx}){suf}"
-                idx += 1
+            safe_name = os.path.basename(unquote(suggested or "download.bin").replace("\\", "/")).strip() or "download.bin"
+            dest: Optional[Path] = None
+
+            if bool(self.config.get("download_ask_where", False)):
+                dlg = Gtk.FileChooserDialog(
+                    title="Lưu tệp tải xuống",
+                    parent=self,
+                    action=Gtk.FileChooserAction.SAVE,
+                )
+                dlg.add_buttons(
+                    Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
+                    "Lưu tệp", Gtk.ResponseType.ACCEPT,
+                )
+                dlg.set_do_overwrite_confirmation(True)
+                try:
+                    dlg.set_current_folder(str(dl_dir))
+                except Exception:
+                    pass
+                dlg.set_current_name(safe_name)
+                resp = dlg.run()
+                picked = dlg.get_filename() if resp == Gtk.ResponseType.ACCEPT else None
+                dlg.destroy()
+                if not picked:
+                    entry["cancelled"] = True
+                    entry["_dl"] = None
+                    if entry in self.downloads:
+                        self.downloads.remove(entry)
+                    try:
+                        download.cancel()
+                    except Exception:
+                        pass
+                    self._refresh_open_downloads_popover()
+                    return True
+                dest = Path(picked)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+            else:
+                dest = unique_download_path(dl_dir, safe_name)
+
             entry["name"] = dest.name
             entry["path"] = str(dest)
+            try:
+                resp_obj = download.get_response()
+                if resp_obj is not None:
+                    entry["total_bytes"] = int(resp_obj.get_content_length() or 0)
+            except Exception:
+                pass
+            if not self.is_private:
+                entry["id"] = self.storage.record_download(
+                    entry["name"], entry["path"], entry["url"], entry["total_bytes"], status="downloading"
+                )
             download.set_destination(dest.as_uri())
             self.show_floating_hint(f"Đang tải: {dest.name}")
+            self._refresh_open_downloads_popover()
             return True
 
         def on_prog(download: WebKit2.Download, _pspec) -> None:
-            entry["progress"] = download.get_estimated_progress()
+            entry["progress"] = float(download.get_estimated_progress() or 0.0)
+            try:
+                entry["received_bytes"] = int(download.get_received_data_length() or 0)
+            except Exception:
+                pass
+            self._refresh_open_downloads_popover()
 
         def on_finished(_download: WebKit2.Download) -> None:
+            if entry.get("cancelled") or entry.get("failed"):
+                return
             entry["done"] = True
             entry["progress"] = 1.0
+            entry["_dl"] = None
+            try:
+                if entry["path"] and Path(entry["path"]).is_file():
+                    entry["total_bytes"] = Path(entry["path"]).stat().st_size
+            except OSError:
+                pass
+            if not self.is_private and entry.get("id"):
+                self.storage.update_download(int(entry["id"]), total_bytes=entry["total_bytes"], status="done")
             self.show_floating_hint(f"Đã tải xong: {entry['name']}")
+            self._refresh_open_downloads_popover()
 
         def on_failed(_download: WebKit2.Download, _err) -> None:
+            if entry.get("cancelled"):
+                return
             entry["failed"] = True
+            entry["_dl"] = None
+            if not self.is_private and entry.get("id"):
+                self.storage.update_download(int(entry["id"]), status="failed")
             self.show_floating_hint(f"Tải thất bại: {entry['name']}")
+            self._refresh_open_downloads_popover()
 
         dl.connect("decide-destination", on_decide_dest)
         dl.connect("notify::estimated-progress", on_prog)
         dl.connect("finished", on_finished)
         dl.connect("failed", on_failed)
 
+    def _show_download_item_context_menu(self, entry: Dict, event: Gdk.EventButton, pop: Gtk.Popover) -> None:
+        menu = Gtk.Menu()
+        path = str(entry.get("path") or "")
+        url = str(entry.get("url") or "")
+        file_exists = bool(path and Path(path).exists())
+        in_progress = (not entry.get("done") and not entry.get("failed") and not entry.get("cancelled") and entry.get("_dl") is not None)
+
+        def add_mi(label: str, cb, sensitive: bool = True) -> None:
+            mi = Gtk.MenuItem(label=label)
+            mi.set_sensitive(sensitive)
+            mi.connect("activate", lambda _m: cb())
+            menu.append(mi)
+
+        if in_progress:
+            def _cancel():
+                entry["cancelled"] = True
+                try:
+                    entry["_dl"].cancel()
+                except Exception:
+                    pass
+                entry["_dl"] = None
+                if not self.is_private and entry.get("id"):
+                    self.storage.update_download(int(entry["id"]), status="cancelled")
+                self._refresh_open_downloads_popover()
+            add_mi("Hủy tải xuống", _cancel)
+        else:
+            add_mi("Mở tệp", lambda: (pop.popdown(), self._open_downloaded_file(entry)), sensitive=file_exists)
+            add_mi("Hiển thị trong thư mục", lambda: (pop.popdown(), self._reveal_in_file_manager(path)), sensitive=bool(path))
+
+        if url:
+            add_mi("Tải lại tệp này", lambda: (pop.popdown(), self.open_tab(url, switch=False)))
+            add_mi("Sao chép liên kết tải xuống", lambda: self.copy_to_clipboard(url, "Đã sao chép liên kết tải xuống."))
+        if path:
+            add_mi("Sao chép đường dẫn tệp", lambda: self.copy_to_clipboard(path, "Đã sao chép đường dẫn tệp."))
+
+        menu.append(Gtk.SeparatorMenuItem())
+        add_mi("Xóa khỏi danh sách", lambda: self._remove_download_entry(entry))
+        if file_exists and not in_progress:
+            add_mi("Xóa tệp khỏi máy tính", lambda: self._delete_downloaded_file(entry))
+
+        menu.show_all()
+        menu.popup_at_pointer(event)
+
     def _show_downloads_popover(self, button: Gtk.Widget) -> None:
         pop = Gtk.Popover.new(button)
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        box.set_border_width(12)
-        box.set_size_request(310, 210)
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        outer.set_border_width(12)
+        outer.set_size_request(385, -1)
+
+        # Đầu popover: Tiêu đề + Xóa danh sách + Cài đặt tải xuống
+        hdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         t = Gtk.Label(label="Tệp tải xuống")
         t.set_xalign(0.0)
         t.get_style_context().add_class("fone-pop-title")
-        box.pack_start(t, False, False, 0)
+        hdr.pack_start(t, True, True, 0)
 
-        if not self.downloads:
-            box.pack_start(Gtk.Label(label="Chưa có tệp nào trong phiên này."), True, True, 0)
-        else:
-            for d in self.downloads[:8]:
-                state = "Xong" if d["done"] else ("Lỗi" if d["failed"] else f"{int(d['progress'] * 100)}%")
-                lbl = Gtk.Label(label=f"{d['name']} — {state}")
-                lbl.set_xalign(0.0)
-                lbl.set_ellipsize(Pango.EllipsizeMode.END)
-                box.pack_start(lbl, False, False, 0)
+        btn_clear = Gtk.Button(label="Xóa DS")
+        btn_clear.set_relief(Gtk.ReliefStyle.NONE)
+        btn_clear.set_can_focus(False)
+        btn_clear.get_style_context().add_class("fone-pop-btn")
+        btn_clear.set_tooltip_text("Xóa các tệp đã hoàn tất khỏi danh sách (không xóa file trên máy)")
+        btn_clear.connect("clicked", lambda _b: self._clear_finished_downloads())
+        hdr.pack_end(btn_clear, False, False, 0)
 
-        btn_open_dir = Gtk.Button(label="Mở thư mục Downloads")
+        btn_cfg = Gtk.Button()
+        btn_cfg.set_image(_sym_icon("preferences-system-symbolic", Gtk.IconSize.MENU))
+        btn_cfg.set_relief(Gtk.ReliefStyle.NONE)
+        btn_cfg.set_can_focus(False)
+        btn_cfg.get_style_context().add_class("fone-dl-icon-btn")
+        btn_cfg.set_tooltip_text("Mở Cài đặt Tải xuống")
+        btn_cfg.connect("clicked", lambda _b: (pop.popdown(), self._open_settings_dialog()))
+        hdr.pack_end(btn_cfg, False, False, 0)
+        outer.pack_start(hdr, False, False, 0)
+
+        # Danh sách cuộn các tệp tải xuống
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_min_content_height(140)
+        scroll.set_max_content_height(310)
+        scroll.set_propagate_natural_height(True)
+        list_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+        scroll.add(list_box)
+        outer.pack_start(scroll, True, True, 0)
+
+        outer.pack_start(Gtk.Separator(), False, False, 2)
+
+        # Công tắc nhanh "Luôn hỏi nơi lưu trước khi tải"
+        row_ask = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        row_ask.pack_start(Gtk.Label(label="Luôn hỏi nơi lưu trước khi tải", xalign=0.0), True, True, 0)
+        sw_ask = Gtk.Switch()
+        sw_ask.set_active(bool(self.config.get("download_ask_where", False)))
+        row_ask.pack_end(sw_ask, False, False, 0)
+        outer.pack_start(row_ask, False, False, 0)
+
+        # Dòng hiển thị thư mục lưu mặc định
+        lbl_dir = Gtk.Label()
+        lbl_dir.set_xalign(0.0)
+        lbl_dir.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+        lbl_dir.get_style_context().add_class("fone-pop-sub")
+        outer.pack_start(lbl_dir, False, False, 0)
+
+        def _sync_dir_label() -> None:
+            d = str(self._default_download_dir())
+            if bool(self.config.get("download_ask_where", False)):
+                lbl_dir.set_text(f"Hỏi mỗi lần tải · Mặc định: {d}")
+            else:
+                lbl_dir.set_text(f"Lưu vào: {d}")
+
+        def _on_ask_toggled(_w, state: bool) -> bool:
+            self.config["download_ask_where"] = bool(state)
+            save_config(self.config)
+            _sync_dir_label()
+            return False
+
+        sw_ask.connect("state-set", _on_ask_toggled)
+        _sync_dir_label()
+
+        # Hàng nút dưới cùng: Đổi thư mục… | Mở thư mục
+        foot = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        btn_pick = Gtk.Button(label="Đổi thư mục…")
+        btn_pick.connect("clicked", lambda _b: (pop.popdown(), self._choose_download_dir()))
+        btn_open_dir = Gtk.Button(label="Mở thư mục")
+        btn_open_dir.get_style_context().add_class("fone-pop-primary")
         btn_open_dir.connect(
             "clicked",
             lambda _b: (
                 pop.popdown(),
-                subprocess.Popen(["xdg-open", str(self.config.get("download_dir") or Path.home() / "Downloads")]),
+                subprocess.Popen(["xdg-open", str(self._default_download_dir())]),
             ),
         )
-        box.pack_end(btn_open_dir, False, False, 0)
-        pop.add(box)
-        box.show_all()
+        foot.pack_start(btn_pick, True, True, 0)
+        foot.pack_start(btn_open_dir, True, True, 0)
+        outer.pack_end(foot, False, False, 0)
+
+        def _rebuild_list() -> None:
+            for ch in list(list_box.get_children()):
+                list_box.remove(ch)
+                ch.destroy()
+            _sync_dir_label()
+
+            if not self.downloads:
+                empty = Gtk.Label(label="Chưa có tệp nào tải xuống.\nChuột phải vào tệp để mở thư mục, tải lại hoặc xóa.")
+                empty.set_justify(Gtk.Justification.CENTER)
+                empty.set_line_wrap(True)
+                empty.get_style_context().add_class("fone-pop-sub")
+                empty.set_margin_top(26)
+                empty.set_margin_bottom(26)
+                list_box.pack_start(empty, True, True, 0)
+                list_box.show_all()
+                return
+
+            for entry in self.downloads[:15]:
+                ev = Gtk.EventBox()
+                ev.set_visible_window(True)
+                ev.get_style_context().add_class("fone-dl-row")
+
+                row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+                info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+
+                name_lbl = Gtk.Label(label=entry.get("name") or "download")
+                name_lbl.set_xalign(0.0)
+                name_lbl.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+                name_lbl.get_style_context().add_class("fone-dl-name")
+                info.pack_start(name_lbl, False, False, 0)
+
+                path = str(entry.get("path") or "")
+                exists = bool(path and Path(path).exists())
+                in_prog = (not entry.get("done") and not entry.get("failed") and not entry.get("cancelled") and entry.get("_dl") is not None)
+
+                if in_prog:
+                    pct = int(round(float(entry.get("progress") or 0.0) * 100))
+                    recv_s = format_file_size(entry.get("received_bytes"))
+                    tot_s = format_file_size(entry.get("total_bytes"))
+                    sz = f"{recv_s} / {tot_s}" if (recv_s and tot_s) else (recv_s or "")
+                    meta_text = f"Đang tải {pct}%{(' · ' + sz) if sz else ''}"
+                elif entry.get("cancelled"):
+                    meta_text = "Đã hủy"
+                elif entry.get("failed"):
+                    meta_text = "Tải thất bại"
+                elif not exists:
+                    meta_text = "Tệp đã bị xóa hoặc di chuyển"
+                else:
+                    sz = format_file_size(entry.get("total_bytes"))
+                    meta_text = f"Hoàn tất{(' · ' + sz) if sz else ''} · Nhấp mở · Chuột phải tùy chọn"
+
+                meta_lbl = Gtk.Label(label=meta_text)
+                meta_lbl.set_xalign(0.0)
+                meta_lbl.set_ellipsize(Pango.EllipsizeMode.END)
+                meta_lbl.get_style_context().add_class("fone-dl-meta")
+                info.pack_start(meta_lbl, False, False, 0)
+
+                if in_prog:
+                    pb = Gtk.ProgressBar()
+                    pb.set_fraction(max(0.0, min(1.0, float(entry.get("progress") or 0.0))))
+                    info.pack_start(pb, False, False, 2)
+
+                row.pack_start(info, True, True, 0)
+
+                if in_prog:
+                    btn_x = Gtk.Button()
+                    btn_x.set_image(_sym_icon("process-stop-symbolic", Gtk.IconSize.MENU))
+                    btn_x.set_relief(Gtk.ReliefStyle.NONE)
+                    btn_x.set_can_focus(False)
+                    btn_x.get_style_context().add_class("fone-dl-icon-btn")
+                    btn_x.set_tooltip_text("Hủy tải xuống")
+                    def _do_cancel(_b, e=entry):
+                        e["cancelled"] = True
+                        try:
+                            if e.get("_dl"):
+                                e["_dl"].cancel()
+                        except Exception:
+                            pass
+                        e["_dl"] = None
+                        if not self.is_private and e.get("id"):
+                            self.storage.update_download(int(e["id"]), status="cancelled")
+                        self._refresh_open_downloads_popover()
+                    btn_x.connect("clicked", _do_cancel)
+                    row.pack_end(btn_x, False, False, 0)
+                else:
+                    btn_dir = Gtk.Button()
+                    btn_dir.set_image(_sym_icon("folder-open-symbolic", Gtk.IconSize.MENU))
+                    btn_dir.set_relief(Gtk.ReliefStyle.NONE)
+                    btn_dir.set_can_focus(False)
+                    btn_dir.get_style_context().add_class("fone-dl-icon-btn")
+                    btn_dir.set_tooltip_text("Hiển thị trong thư mục (trỏ tới tệp)")
+                    btn_dir.connect("clicked", lambda _b, p=path: (pop.popdown(), self._reveal_in_file_manager(p)))
+                    row.pack_end(btn_dir, False, False, 0)
+
+                ev.add(row)
+
+                def _on_row_press(_w, event, e=entry, ip=in_prog):
+                    if event.button == 3:
+                        self._show_download_item_context_menu(e, event, pop)
+                        return True
+                    if event.button == 1 and not ip:
+                        pop.popdown()
+                        self._open_downloaded_file(e)
+                        return True
+                    return False
+
+                ev.connect("button-press-event", _on_row_press)
+                ev.set_tooltip_text(path or entry.get("url") or entry.get("name") or "")
+                list_box.pack_start(ev, False, False, 0)
+
+            list_box.show_all()
+
+        self._dl_popover_widgets = {"popover": pop, "rebuild": _rebuild_list}
+        pop.connect("closed", lambda _p: setattr(self, "_dl_popover_widgets", None))
+        _rebuild_list()
+
+        pop.add(outer)
+        outer.show_all()
         pop.popup()
+
 
     # ---- Trang Cài đặt đầy đủ dạng Tab (fone://settings chuẩn Firefox about:preferences) ----
     def _open_settings_dialog(self) -> None:
@@ -2697,11 +3679,18 @@ class FoneWindow(Gtk.ApplicationWindow):
             if key == "adblock_enabled":
                 self._set_adblock(bool(val))
                 return
-            if key in ("eco_ram_mode", "block_autoplay", "restore_session"):
+            if key in ("eco_ram_mode", "block_autoplay", "restore_session", "download_ask_where"):
                 self.config[key] = bool(val)
                 save_config(self.config)
-                for tab in self.tabs:
-                    tab.apply_runtime_settings()
+                if key != "download_ask_where":
+                    for tab in self.tabs:
+                        tab.apply_runtime_settings()
+                return
+            if key == "download_dir":
+                d = str(val or "").strip()
+                if d:
+                    self.config["download_dir"] = d
+                    save_config(self.config)
                 return
             if key == "hibernate_minutes":
                 self.config["hibernate_minutes"] = max(0, min(120, int(val or 0)))
@@ -2734,6 +3723,13 @@ class FoneWindow(Gtk.ApplicationWindow):
                 self._check_updates_interactive(self)
             elif act == "open_private":
                 self.app_ref.open_new_window(is_private=True)
+            elif act == "choose_download_dir":
+                self._choose_download_dir(source_tab)
+            elif act == "open_download_dir":
+                try:
+                    subprocess.Popen(["xdg-open", str(self._default_download_dir())])
+                except Exception:
+                    pass
 
     def _create_update_progress_dialog(self, parent: Gtk.Window, title: str, subtitle: str) -> Dict:
         dlg = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
@@ -2995,6 +3991,7 @@ class FoneWindow(Gtk.ApplicationWindow):
 
         # Chủ động dừng và hủy mọi WebView trước khi đóng cửa sổ để giải phóng sạch tiến trình WebKit & DMABuf
         for tab in list(self.tabs):
+            tab.stop_dubbing()
             if tab.webview is not None:
                 try:
                     tab.webview.stop_loading()

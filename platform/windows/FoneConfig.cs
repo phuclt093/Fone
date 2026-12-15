@@ -26,6 +26,12 @@ namespace FoneBrowser
         public bool show_sidebar_rail { get; set; } = true;
         public string homepage { get; set; } = "pod://newtab";
         public string download_dir { get; set; } = "";
+        public bool download_ask_where { get; set; } = false;
+        public string dub_voice { get; set; } = "vi-VN-HoaiMyNeural";
+        public double dub_bg_volume { get; set; } = 0.18;
+        public double dub_rate { get; set; } = 1.05;
+        public bool dub_show_subtitles { get; set; } = true;
+        public string dub_custom_tts_url { get; set; } = "";
         public List<QuickLinkItem> quick_links { get; set; }
 
         public static string BaseAppDir

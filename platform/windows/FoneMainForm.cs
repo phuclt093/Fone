@@ -16,11 +16,17 @@ namespace FoneBrowser
 {
     internal sealed class DownloadItem
     {
+        public string Id = "";
         public string Name = "Đang chuẩn bị…";
         public string FullPath = "";
+        public string Url = "";
+        public long TotalBytes;
+        public long ReceivedBytes;
         public double Progress;
         public bool Done;
         public bool Failed;
+        public bool Cancelled;
+        public CoreWebView2DownloadOperation Operation;
     }
 
     internal sealed class FoneMainForm : Form
@@ -32,7 +38,7 @@ namespace FoneBrowser
                     Assembly.GetExecutingAssembly().GetName().Version.Major,
                     Assembly.GetExecutingAssembly().GetName().Version.Minor,
                     Assembly.GetExecutingAssembly().GetName().Version.Build)
-                : "0.1.16";
+                : "0.2.0";
 
         private readonly FoneAppContext _app;
         private readonly FoneConfig _config;
@@ -80,8 +86,12 @@ namespace FoneBrowser
         private VectorIconButton _btnShield;
         private VectorIconButton _btnSecDrag;
         private VectorIconButton _btnBookmark;
+        private VectorIconButton _btnDub;
         private VectorIconButton _btnDownloads;
         private VectorIconButton _btnMenu;
+        private Label _dubPopupStatusLabel;
+        private BrowserTab _dubPopupTab;
+        private readonly System.Threading.SemaphoreSlim _dubTtsSem = new System.Threading.SemaphoreSlim(3);
 
         private FlowLayoutPanel _bookmarksBar;
         private GradientProgressBar _progressBar;
@@ -116,6 +126,25 @@ namespace FoneBrowser
             _isPrivate = isPrivate;
             _initialArgs = initialArgs;
             _bookmarkUrls = _storage.GetBookmarkUrlSet();
+            if (!_isPrivate)
+            {
+                foreach (var rec in _storage.ListDownloads(30))
+                {
+                    _downloads.Add(new DownloadItem
+                    {
+                        Id = rec.id ?? "",
+                        Name = rec.name ?? "",
+                        FullPath = rec.path ?? "",
+                        Url = rec.url ?? "",
+                        TotalBytes = rec.total_bytes,
+                        ReceivedBytes = rec.total_bytes,
+                        Progress = rec.status == "done" ? 1.0 : 0.0,
+                        Done = rec.status == "done",
+                        Failed = rec.status == "failed",
+                        Cancelled = rec.status == "cancelled"
+                    });
+                }
+            }
             _palette = ThemePalette.Create(_config.dark_mode, _isPrivate);
 
             Text = _isPrivate ? "[Ẩn danh] Pod" : "Pod";
@@ -230,9 +259,10 @@ namespace FoneBrowser
             leftFlow.Controls.AddRange(new Control[] { _btnSidebar, _btnBack, _btnFwd, _btnReload });
 
             var rightFlow = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, WrapContents = false, BackColor = Color.Transparent, Margin = Padding.Empty };
+            _btnDub = MakeIconBtn("mic", "Lồng tiếng tiếng Việt (0 token · Miễn phí)", () => ShowDubPopup(_btnDub));
             _btnDownloads = MakeIconBtn("download", "Tệp đã tải", () => ShowDownloadsPopup(_btnDownloads));
             _btnMenu = MakeIconBtn("menu", "Menu Pod", () => ShowMainMenuPopup(_btnMenu));
-            rightFlow.Controls.AddRange(new Control[] { _btnDownloads, _btnMenu });
+            rightFlow.Controls.AddRange(new Control[] { _btnDub, _btnDownloads, _btnMenu });
 
             var omniHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8, 0, 8, 1), BackColor = Color.Transparent };
             _omniboxWrap = new Panel { Dock = DockStyle.Fill, Padding = new Padding(4, 3, 4, 3), AllowDrop = true };
@@ -538,7 +568,7 @@ namespace FoneBrowser
             _findBox.BackColor = _palette.OmniboxBg;
             _findBox.ForeColor = _palette.TextPrimary;
 
-            foreach (var b in new[] { _btnSidebar, _btnBack, _btnFwd, _btnReload, _btnShield, _btnSecDrag, _btnBookmark, _btnDownloads, _btnMenu, _btnRailBm, _btnRailHist, _btnRailDl, _btnRailShield, _btnRailSettings, _btnFindPrev, _btnFindNext, _btnFindClose })
+            foreach (var b in new[] { _btnSidebar, _btnBack, _btnFwd, _btnReload, _btnShield, _btnSecDrag, _btnBookmark, _btnDub, _btnDownloads, _btnMenu, _btnRailBm, _btnRailHist, _btnRailDl, _btnRailShield, _btnRailSettings, _btnFindPrev, _btnFindNext, _btnFindClose })
             {
                 if (b != null) { b.Palette = _palette; b.Invalidate(); }
             }
@@ -731,6 +761,10 @@ namespace FoneBrowser
                         {
                             _storage.RecordVisit(tab.Url, tab.Title);
                             _completionsDirty = true;
+                        }
+                        if (tab.DubEnabled)
+                        {
+                            var _ = InjectDubbingAsync(tab, clearCache: false);
                         }
                     }
                     _tabStrip.Invalidate();
@@ -1074,6 +1108,16 @@ namespace FoneBrowser
             int pct = (int)Math.Round(tab.ZoomLevel * 100.0);
             _btnZoomPill.Visible = pct != 100;
             if (pct != 100) _btnZoomPill.Text = pct + "%";
+
+            if (_btnDub != null)
+            {
+                _btnDub.Filled = tab.DubEnabled;
+                _btnDub.AccentOn = tab.DubEnabled;
+                _btnDub.Invalidate();
+                _toolTip.SetToolTip(_btnDub, tab.DubEnabled
+                    ? "Đang lồng tiếng tiếng Việt · Bấm để tùy chỉnh"
+                    : "Lồng tiếng tiếng Việt cho mọi video (0 token · Miễn phí)");
+            }
         }
 
         private void UpdateProgress(double frac, bool loading)
@@ -1670,6 +1714,134 @@ namespace FoneBrowser
             ShowPopupPanel(anchor, panel, alignRight: false);
         }
 
+        private void SetTabDubStatus(BrowserTab tab, string status)
+        {
+            tab.DubStatus = status;
+            if (_dubPopupTab == tab && _dubPopupStatusLabel != null && !_dubPopupStatusLabel.IsDisposed)
+            {
+                try
+                {
+                    if (_dubPopupStatusLabel.InvokeRequired)
+                        _dubPopupStatusLabel.BeginInvoke((Action)(() => { if (!_dubPopupStatusLabel.IsDisposed) _dubPopupStatusLabel.Text = status; }));
+                    else
+                        _dubPopupStatusLabel.Text = status;
+                }
+                catch { }
+            }
+        }
+
+        private async Task InjectDubbingAsync(BrowserTab tab, bool clearCache)
+        {
+            if (tab?.View?.CoreWebView2 == null || UrlUtils.IsInternalUrl(tab.Url)) return;
+            try
+            {
+                string js = DubbingService.BuildControllerJs(
+                    tab.DubEnabled, _config.dub_bg_volume, _config.dub_rate, _config.dub_show_subtitles, clearCache);
+                await tab.View.CoreWebView2.ExecuteScriptAsync(js);
+            }
+            catch { }
+        }
+
+        private void ShowDubPopup(Control anchor)
+        {
+            var tab = _activeTab;
+            var panel = new Panel { Size = new Size(328, 305), BackColor = _palette.PopupBg, Padding = new Padding(14) };
+            var lblTitle = new Label
+            {
+                Text = "Lồng tiếng tiếng Việt (0 token)",
+                Font = new Font("Segoe UI", 10.2f, FontStyle.Bold),
+                ForeColor = _palette.TextPrimary,
+                Location = new Point(14, 12),
+                AutoSize = true
+            };
+            var lblSub = new Label
+            {
+                Text = "Giọng đọc Neural truyền cảm cho YouTube & mọi trang video.",
+                Font = new Font("Segoe UI", 8.3f),
+                ForeColor = _palette.TextMuted,
+                Location = new Point(14, 34),
+                Size = new Size(300, 18)
+            };
+            var lblStatus = new Label
+            {
+                Text = tab != null ? tab.DubStatus : "Đang tắt",
+                Font = new Font("Segoe UI", 8.5f),
+                ForeColor = _palette.TextSecondary,
+                BackColor = _palette.HoverBg,
+                Location = new Point(14, 58),
+                Size = new Size(300, 32),
+                Padding = new Padding(8, 6, 8, 4)
+            };
+            _dubPopupTab = tab;
+            _dubPopupStatusLabel = lblStatus;
+
+            var cbOn = MakePopupCheck("Bật lồng tiếng cho tab này", tab?.DubEnabled == true, 98, async v =>
+            {
+                if (tab == null) return;
+                tab.DubEnabled = v;
+                SetTabDubStatus(tab, v ? "Đang tìm video trên trang…" : "Đang tắt");
+                SyncToolbar(tab);
+                await InjectDubbingAsync(tab, clearCache: false);
+            });
+            cbOn.Enabled = tab != null && !UrlUtils.IsInternalUrl(tab.Url);
+
+            var lblVoice = new Label { Text = "Giọng đọc:", ForeColor = _palette.TextSecondary, Font = new Font("Segoe UI", 8.8f), Location = new Point(14, 134), AutoSize = true };
+            var cmbVoice = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Location = new Point(92, 130),
+                Size = new Size(222, 26),
+                Font = new Font("Segoe UI", 8.8f)
+            };
+            int selIdx = 0;
+            for (int i = 0; i < DubbingService.Voices.Length; i++)
+            {
+                cmbVoice.Items.Add(DubbingService.Voices[i].Item2);
+                if (string.Equals(DubbingService.Voices[i].Item1, _config.dub_voice, StringComparison.OrdinalIgnoreCase))
+                    selIdx = i;
+            }
+            cmbVoice.SelectedIndex = selIdx;
+            cmbVoice.SelectedIndexChanged += async (s, e) =>
+            {
+                int idx = Math.Max(0, Math.Min(DubbingService.Voices.Length - 1, cmbVoice.SelectedIndex));
+                _config.dub_voice = DubbingService.Voices[idx].Item1;
+                _config.Save();
+                if (tab != null && tab.DubEnabled) await InjectDubbingAsync(tab, clearCache: true);
+            };
+
+            int bgPct = (int)Math.Round(_config.dub_bg_volume * 100.0);
+            var lblBg = new Label { Text = $"Âm nền video gốc: {bgPct}%", ForeColor = _palette.TextMuted, Font = new Font("Segoe UI", 8.5f), Location = new Point(14, 166), AutoSize = true };
+            var trkBg = new TrackBar { Minimum = 0, Maximum = 60, TickFrequency = 10, Value = Math.Max(0, Math.Min(60, bgPct)), Location = new Point(12, 184), Size = new Size(304, 28), AutoSize = false };
+            trkBg.Scroll += async (s, e) =>
+            {
+                lblBg.Text = $"Âm nền video gốc: {trkBg.Value}%";
+                _config.dub_bg_volume = Math.Round(trkBg.Value / 100.0, 2);
+                _config.Save();
+                if (tab != null && tab.DubEnabled) await InjectDubbingAsync(tab, clearCache: false);
+            };
+
+            int ratePct = (int)Math.Round(_config.dub_rate * 100.0);
+            var lblRate = new Label { Text = $"Tốc độ đọc: {_config.dub_rate:F2}x", ForeColor = _palette.TextMuted, Font = new Font("Segoe UI", 8.5f), Location = new Point(14, 214), AutoSize = true };
+            var trkRate = new TrackBar { Minimum = 85, Maximum = 140, TickFrequency = 5, Value = Math.Max(85, Math.Min(140, ratePct)), Location = new Point(12, 232), Size = new Size(304, 28), AutoSize = false };
+            trkRate.Scroll += async (s, e) =>
+            {
+                _config.dub_rate = Math.Round(trkRate.Value / 100.0, 2);
+                lblRate.Text = $"Tốc độ đọc: {_config.dub_rate:F2}x";
+                _config.Save();
+                if (tab != null && tab.DubEnabled) await InjectDubbingAsync(tab, clearCache: false);
+            };
+
+            var cbSub = MakePopupCheck("Hiện thanh phụ đề tiếng Việt trên video", _config.dub_show_subtitles, 266, async v =>
+            {
+                _config.dub_show_subtitles = v;
+                _config.Save();
+                if (tab != null && tab.DubEnabled) await InjectDubbingAsync(tab, clearCache: false);
+            });
+
+            panel.Controls.AddRange(new Control[] { lblTitle, lblSub, lblStatus, cbOn, lblVoice, cmbVoice, lblBg, trkBg, lblRate, trkRate, cbSub });
+            ShowPopupPanel(anchor, panel, alignRight: true);
+        }
+
         private CheckBox MakePopupCheck(string text, bool initial, int y, Action<bool> onChanged)
         {
             var cb = new CheckBox
@@ -1686,55 +1858,411 @@ namespace FoneBrowser
             return cb;
         }
 
-        private void ShowDownloadsPopup(Control anchor)
+        private static string FormatFileSize(long bytes)
         {
-            int h = Math.Min(320, 110 + Math.Max(1, Math.Min(8, _downloads.Count)) * 24);
-            var panel = new Panel { Size = new Size(320, h), BackColor = _palette.PopupBg };
-            var lblT = new Label { Text = "Tệp tải xuống", Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), ForeColor = _palette.TextPrimary, Location = new Point(14, 12), AutoSize = true };
-            panel.Controls.Add(lblT);
+            if (bytes <= 0) return "";
+            double v = bytes;
+            string[] units = { "B", "KB", "MB", "GB", "TB" };
+            int idx = 0;
+            while (v >= 1024.0 && idx < units.Length - 1) { v /= 1024.0; idx++; }
+            return idx == 0 ? string.Format("{0:F0} {1}", v, units[idx]) : string.Format("{0:F1} {1}", v, units[idx]);
+        }
 
-            if (_downloads.Count == 0)
+        private string EnsureDownloadDir()
+        {
+            string dir = string.IsNullOrWhiteSpace(_config.download_dir) ? FoneConfig.DefaultDownloadDir() : _config.download_dir;
+            try { Directory.CreateDirectory(dir); } catch { }
+            return dir;
+        }
+
+        private void RevealInExplorer(string fullPath)
+        {
+            try
             {
-                panel.Controls.Add(new Label { Text = "Chưa có tệp nào trong phiên này.", ForeColor = _palette.TextMuted, Location = new Point(14, 44), Size = new Size(292, 24) });
+                if (!string.IsNullOrWhiteSpace(fullPath) && File.Exists(fullPath))
+                {
+                    Process.Start("explorer.exe", "/select,\"" + fullPath + "\"");
+                    return;
+                }
+                string parent = !string.IsNullOrWhiteSpace(fullPath) ? Path.GetDirectoryName(fullPath) : null;
+                if (!string.IsNullOrWhiteSpace(parent) && Directory.Exists(parent))
+                {
+                    Process.Start("explorer.exe", "\"" + parent + "\"");
+                    return;
+                }
+                Process.Start("explorer.exe", "\"" + EnsureDownloadDir() + "\"");
+            }
+            catch
+            {
+                ShowToast("Không mở được thư mục chứa tệp.");
+            }
+        }
+
+        private void OpenDownloadedFile(DownloadItem item)
+        {
+            if (item == null || string.IsNullOrWhiteSpace(item.FullPath) || !File.Exists(item.FullPath))
+            {
+                ShowToast("Tệp không còn tồn tại (có thể đã bị xóa hoặc di chuyển).");
+                return;
+            }
+            try
+            {
+                Process.Start(new ProcessStartInfo(item.FullPath) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                ShowToast("Không mở được tệp: " + ex.Message);
+            }
+        }
+
+        private void RemoveDownloadEntry(DownloadItem item)
+        {
+            if (item == null) return;
+            _downloads.Remove(item);
+            if (!_isPrivate && !string.IsNullOrEmpty(item.Id))
+                _storage.DeleteDownloadRecord(item.Id);
+        }
+
+        private void DeleteDownloadedFile(DownloadItem item)
+        {
+            if (item == null) return;
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(item.FullPath) && File.Exists(item.FullPath))
+                    File.Delete(item.FullPath);
+            }
+            catch (Exception ex)
+            {
+                ShowToast("Không xóa được tệp: " + ex.Message);
+                return;
+            }
+            RemoveDownloadEntry(item);
+            ShowToast("Đã xóa tệp: " + item.Name);
+        }
+
+        private async Task ChooseDownloadDirAsync()
+        {
+            using (var dlg = new FolderBrowserDialog())
+            {
+                dlg.Description = "Chọn thư mục lưu tệp tải xuống mặc định";
+                dlg.SelectedPath = EnsureDownloadDir();
+                dlg.ShowNewFolderButton = true;
+                if (dlg.ShowDialog(this) != DialogResult.OK || string.IsNullOrWhiteSpace(dlg.SelectedPath))
+                    return;
+
+                _config.download_dir = dlg.SelectedPath;
+                _config.Save();
+                ShowToast("Thư mục tải xuống mới: " + dlg.SelectedPath);
+
+                var ser = new JavaScriptSerializer();
+                string jsDir = ser.Serialize(dlg.SelectedPath);
+                foreach (var t in _tabs)
+                {
+                    if ((string.Equals(t.Url, "pod://settings", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(t.Url, "fone://settings", StringComparison.OrdinalIgnoreCase)) &&
+                        t.View?.CoreWebView2 != null)
+                    {
+                        try
+                        {
+                            await t.View.CoreWebView2.ExecuteScriptAsync($"if(window.__podUpdateDownloadDir){{window.__podUpdateDownloadDir({jsDir});}}");
+                        }
+                        catch { }
+                    }
+                }
+            }
+        }
+
+        private void ShowDownloadItemContextMenu(DownloadItem item, Control owner, Point pt, ToolStripDropDown parentDropDown)
+        {
+            var cm = new ContextMenuStrip();
+            bool exists = !string.IsNullOrWhiteSpace(item.FullPath) && File.Exists(item.FullPath);
+            bool inProg = !item.Done && !item.Failed && !item.Cancelled && item.Operation != null;
+
+            if (inProg)
+            {
+                cm.Items.Add("Hủy tải xuống", null, (s, e) =>
+                {
+                    item.Cancelled = true;
+                    try { item.Operation?.Cancel(); } catch { }
+                    item.Operation = null;
+                    if (!_isPrivate && !string.IsNullOrEmpty(item.Id)) _storage.UpdateDownload(item.Id, status: "cancelled");
+                    parentDropDown?.Close();
+                });
             }
             else
             {
-                int y = 40;
-                foreach (var d in _downloads.Take(8))
-                {
-                    string state = d.Done ? "Xong" : (d.Failed ? "Lỗi" : string.Format("{0:F0}%", d.Progress * 100));
-                    panel.Controls.Add(new Label
-                    {
-                        Text = d.Name + " — " + state,
-                        ForeColor = _palette.TextSecondary,
-                        Font = new Font("Segoe UI", 8.8f),
-                        Location = new Point(14, y),
-                        Size = new Size(292, 22),
-                        AutoEllipsis = true
-                    });
-                    y += 24;
-                }
+                var miOpen = new ToolStripMenuItem("Mở tệp", null, (s, e) => { parentDropDown?.Close(); OpenDownloadedFile(item); }) { Enabled = exists };
+                var miReveal = new ToolStripMenuItem("Hiển thị trong thư mục", null, (s, e) => { parentDropDown?.Close(); RevealInExplorer(item.FullPath); }) { Enabled = !string.IsNullOrWhiteSpace(item.FullPath) };
+                cm.Items.Add(miOpen);
+                cm.Items.Add(miReveal);
             }
 
-            var btnOpen = new Button
+            if (!string.IsNullOrWhiteSpace(item.Url))
             {
-                Text = "Mở thư mục Downloads",
-                Location = new Point(14, h - 44),
-                Size = new Size(292, 32),
+                cm.Items.Add("Tải lại tệp này", null, async (s, e) => { parentDropDown?.Close(); await OpenTabAsync(item.Url, switchTab: false); });
+                cm.Items.Add("Sao chép liên kết tải xuống", null, (s, e) =>
+                {
+                    try { Clipboard.SetText(item.Url); ShowToast("Đã sao chép liên kết tải xuống."); } catch { }
+                });
+            }
+            if (!string.IsNullOrWhiteSpace(item.FullPath))
+            {
+                cm.Items.Add("Sao chép đường dẫn tệp", null, (s, e) =>
+                {
+                    try { Clipboard.SetText(item.FullPath); ShowToast("Đã sao chép đường dẫn tệp."); } catch { }
+                });
+            }
+
+            cm.Items.Add(new ToolStripSeparator());
+            cm.Items.Add("Xóa khỏi danh sách", null, (s, e) =>
+            {
+                RemoveDownloadEntry(item);
+                parentDropDown?.Close();
+            });
+            if (exists && !inProg)
+            {
+                cm.Items.Add("Xóa tệp khỏi máy tính", null, (s, e) =>
+                {
+                    parentDropDown?.Close();
+                    DeleteDownloadedFile(item);
+                });
+            }
+
+            cm.Show(owner, pt);
+        }
+
+        private void ShowDownloadsPopup(Control anchor)
+        {
+            var panel = new Panel { Size = new Size(396, 404), BackColor = _palette.PopupBg };
+            ToolStripDropDown ddRef() => panel.Tag as ToolStripDropDown;
+
+            var lblT = new Label { Text = "Tệp tải xuống", Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), ForeColor = _palette.TextPrimary, Location = new Point(14, 12), AutoSize = true };
+            var btnClear = new Button
+            {
+                Text = "Xóa DS",
+                Location = new Point(256, 8),
+                Size = new Size(64, 26),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.Transparent,
+                ForeColor = _palette.TextSecondary,
+                Font = new Font("Segoe UI", 8.4f),
+                Cursor = Cursors.Hand
+            };
+            btnClear.FlatAppearance.BorderSize = 0;
+            btnClear.Click += (s, e) =>
+            {
+                _downloads.RemoveAll(d => d.Done || d.Failed || d.Cancelled);
+                if (!_isPrivate) _storage.ClearDownloads();
+                ddRef()?.Close();
+                ShowToast("Đã xóa danh sách tải xuống.");
+            };
+
+            var btnCfg = new Button
+            {
+                Text = "Cài đặt",
+                Location = new Point(322, 8),
+                Size = new Size(62, 26),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.Transparent,
+                ForeColor = _palette.TextSecondary,
+                Font = new Font("Segoe UI", 8.4f),
+                Cursor = Cursors.Hand
+            };
+            btnCfg.FlatAppearance.BorderSize = 0;
+            btnCfg.Click += async (s, e) => { ddRef()?.Close(); await OpenSettingsTabAsync(); };
+            panel.Controls.AddRange(new Control[] { lblT, btnClear, btnCfg });
+
+            var listPanel = new Panel
+            {
+                Location = new Point(10, 42),
+                Size = new Size(376, 238),
+                AutoScroll = true,
+                BackColor = _palette.PopupBg
+            };
+
+            if (_downloads.Count == 0)
+            {
+                listPanel.Controls.Add(new Label
+                {
+                    Text = "Chưa có tệp nào tải xuống.\nChuột phải vào tệp để mở thư mục, tải lại hoặc xóa.",
+                    ForeColor = _palette.TextMuted,
+                    Font = new Font("Segoe UI", 8.8f),
+                    TextAlign = ContentAlignment.MiddleCenter,
+                    Location = new Point(12, 60),
+                    Size = new Size(348, 60)
+                });
+            }
+            else
+            {
+                int y = 2;
+                foreach (var d in _downloads.Take(15))
+                {
+                    var item = d;
+                    bool inProg = !item.Done && !item.Failed && !item.Cancelled && item.Operation != null;
+                    bool exists = !string.IsNullOrWhiteSpace(item.FullPath) && File.Exists(item.FullPath);
+
+                    var row = new Panel
+                    {
+                        Location = new Point(2, y),
+                        Size = new Size(354, inProg ? 54 : 44),
+                        BackColor = Color.Transparent,
+                        Cursor = Cursors.Hand
+                    };
+                    var lblName = new Label
+                    {
+                        Text = item.Name,
+                        ForeColor = _palette.TextPrimary,
+                        Font = new Font("Segoe UI", 9.0f, FontStyle.Bold),
+                        Location = new Point(8, 4),
+                        Size = new Size(304, 18),
+                        AutoEllipsis = true
+                    };
+                    string sz = FormatFileSize(item.TotalBytes);
+                    string meta;
+                    if (inProg)
+                        meta = string.Format("Đang tải {0:F0}%{1}", item.Progress * 100, string.IsNullOrEmpty(sz) ? "" : " · " + sz);
+                    else if (item.Cancelled)
+                        meta = "Đã hủy";
+                    else if (item.Failed)
+                        meta = "Tải thất bại";
+                    else if (!exists)
+                        meta = "Tệp đã bị xóa hoặc di chuyển";
+                    else
+                        meta = "Hoàn tất" + (string.IsNullOrEmpty(sz) ? "" : " · " + sz) + " · Chuột phải tùy chọn";
+
+                    var lblMeta = new Label
+                    {
+                        Text = meta,
+                        ForeColor = _palette.TextMuted,
+                        Font = new Font("Segoe UI", 8.0f),
+                        Location = new Point(8, 23),
+                        Size = new Size(304, 16),
+                        AutoEllipsis = true
+                    };
+                    row.Controls.Add(lblName);
+                    row.Controls.Add(lblMeta);
+
+                    if (inProg)
+                    {
+                        var pb = new ProgressBar
+                        {
+                            Location = new Point(8, 41),
+                            Size = new Size(300, 6),
+                            Minimum = 0,
+                            Maximum = 100,
+                            Value = Math.Max(0, Math.Min(100, (int)Math.Round(item.Progress * 100)))
+                        };
+                        row.Controls.Add(pb);
+                    }
+
+                    var btnAction = new Button
+                    {
+                        Text = inProg ? "✕" : "📁",
+                        Location = new Point(318, 8),
+                        Size = new Size(30, 28),
+                        FlatStyle = FlatStyle.Flat,
+                        BackColor = Color.Transparent,
+                        ForeColor = _palette.TextPrimary,
+                        Font = new Font("Segoe UI", 9.5f),
+                        Cursor = Cursors.Hand
+                    };
+                    btnAction.FlatAppearance.BorderSize = 0;
+                    _toolTip.SetToolTip(btnAction, inProg ? "Hủy tải xuống" : "Hiển thị trong thư mục (trỏ tới tệp)");
+                    btnAction.Click += (s, e) =>
+                    {
+                        if (inProg)
+                        {
+                            item.Cancelled = true;
+                            try { item.Operation?.Cancel(); } catch { }
+                            item.Operation = null;
+                            if (!_isPrivate && !string.IsNullOrEmpty(item.Id)) _storage.UpdateDownload(item.Id, status: "cancelled");
+                            ddRef()?.Close();
+                        }
+                        else
+                        {
+                            ddRef()?.Close();
+                            RevealInExplorer(item.FullPath);
+                        }
+                    };
+                    row.Controls.Add(btnAction);
+
+                    MouseEventHandler onMouse = (s, e) =>
+                    {
+                        if (e.Button == MouseButtons.Right)
+                        {
+                            var ctrl = s as Control ?? row;
+                            ShowDownloadItemContextMenu(item, ctrl, e.Location, ddRef());
+                        }
+                        else if (e.Button == MouseButtons.Left && !inProg)
+                        {
+                            ddRef()?.Close();
+                            OpenDownloadedFile(item);
+                        }
+                    };
+                    EventHandler onEnter = (s, e) => row.BackColor = _palette.HoverBg;
+                    EventHandler onLeave = (s, e) => row.BackColor = Color.Transparent;
+                    row.MouseUp += onMouse; lblName.MouseUp += onMouse; lblMeta.MouseUp += onMouse;
+                    row.MouseEnter += onEnter; lblName.MouseEnter += onEnter; lblMeta.MouseEnter += onEnter;
+                    row.MouseLeave += onLeave; lblName.MouseLeave += onLeave; lblMeta.MouseLeave += onLeave;
+
+                    listPanel.Controls.Add(row);
+                    y += row.Height + 3;
+                }
+            }
+            panel.Controls.Add(listPanel);
+
+            panel.Controls.Add(new Panel { Location = new Point(12, 286), Size = new Size(372, 1), BackColor = _palette.ChromeBorder });
+
+            var lblDir = new Label
+            {
+                Text = (_config.download_ask_where ? "Hỏi mỗi lần tải · Mặc định: " : "Lưu vào: ") + EnsureDownloadDir(),
+                ForeColor = _palette.TextMuted,
+                Font = new Font("Segoe UI", 8.1f),
+                Location = new Point(14, 322),
+                Size = new Size(368, 18),
+                AutoEllipsis = true
+            };
+            var cbAsk = MakePopupCheck("Luôn hỏi nơi lưu trước khi tải xuống", _config.download_ask_where, 293, v =>
+            {
+                _config.download_ask_where = v;
+                _config.Save();
+                lblDir.Text = (v ? "Hỏi mỗi lần tải · Mặc định: " : "Lưu vào: ") + EnsureDownloadDir();
+            });
+            cbAsk.Width = 368;
+
+            var btnPickDir = new Button
+            {
+                Text = "Đổi thư mục…",
+                Location = new Point(14, 352),
+                Size = new Size(176, 34),
                 FlatStyle = FlatStyle.Flat,
                 BackColor = _palette.ChromeTopBg,
                 ForeColor = _palette.TextPrimary,
+                Font = new Font("Segoe UI", 8.9f),
                 Cursor = Cursors.Hand
             };
-            btnOpen.FlatAppearance.BorderColor = _palette.ChromeBorder;
+            btnPickDir.FlatAppearance.BorderColor = _palette.ChromeBorder;
+            btnPickDir.Click += async (s, e) => { ddRef()?.Close(); await ChooseDownloadDirAsync(); };
+
+            var btnOpen = new Button
+            {
+                Text = "Mở thư mục",
+                Location = new Point(200, 352),
+                Size = new Size(182, 34),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = _palette.Accent,
+                ForeColor = Color.White,
+                Font = new Font("Segoe UI", 8.9f, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            btnOpen.FlatAppearance.BorderSize = 0;
             btnOpen.Click += (s, e) =>
             {
-                (panel.Tag as ToolStripDropDown)?.Close();
-                string dir = _config.download_dir;
-                Directory.CreateDirectory(dir);
-                try { Process.Start("explorer.exe", dir); } catch { }
+                ddRef()?.Close();
+                try { Process.Start("explorer.exe", "\"" + EnsureDownloadDir() + "\""); } catch { }
             };
-            panel.Controls.Add(btnOpen);
+
+            panel.Controls.AddRange(new Control[] { cbAsk, lblDir, btnPickDir, btnOpen });
             ShowPopupPanel(anchor, panel, alignRight: anchor == _btnDownloads);
         }
 
@@ -1824,10 +2352,111 @@ namespace FoneBrowser
 
         private void OnDownloadStarting(object sender, CoreWebView2DownloadStartingEventArgs args)
         {
-            string dlDir = _config.download_dir;
-            Directory.CreateDirectory(dlDir);
+            string dlDir = EnsureDownloadDir();
             string fileName = Path.GetFileName(args.ResultFilePath);
             if (string.IsNullOrWhiteSpace(fileName)) fileName = "download.bin";
+
+            void StartTracking(string destPath)
+            {
+                var op = args.DownloadOperation;
+                string srcUrl = op?.Uri ?? "";
+                long total = op?.TotalBytesToReceive.HasValue == true ? (long)op.TotalBytesToReceive.Value : 0;
+                var entry = new DownloadItem
+                {
+                    Name = Path.GetFileName(destPath),
+                    FullPath = destPath,
+                    Url = srcUrl,
+                    TotalBytes = total,
+                    Operation = op
+                };
+                if (!_isPrivate)
+                    entry.Id = _storage.RecordDownload(entry.Name, entry.FullPath, entry.Url, entry.TotalBytes, status: "downloading");
+
+                _downloads.Insert(0, entry);
+                if (_downloads.Count > 30) _downloads.RemoveAt(_downloads.Count - 1);
+                ShowToast("Đang tải: " + entry.Name);
+
+                if (op != null)
+                {
+                    op.BytesReceivedChanged += (s, e) =>
+                    {
+                        entry.ReceivedBytes = (long)op.BytesReceived;
+                        if (op.TotalBytesToReceive.HasValue && op.TotalBytesToReceive.Value > 0)
+                        {
+                            entry.TotalBytes = (long)op.TotalBytesToReceive.Value;
+                            entry.Progress = (double)op.BytesReceived / op.TotalBytesToReceive.Value;
+                        }
+                    };
+                    op.StateChanged += (s, e) =>
+                    {
+                        if (op.State == CoreWebView2DownloadState.Completed)
+                        {
+                            entry.Done = true;
+                            entry.Progress = 1.0;
+                            entry.Operation = null;
+                            try
+                            {
+                                if (File.Exists(entry.FullPath))
+                                    entry.TotalBytes = new FileInfo(entry.FullPath).Length;
+                            }
+                            catch { }
+                            if (!_isPrivate && !string.IsNullOrEmpty(entry.Id))
+                                _storage.UpdateDownload(entry.Id, totalBytes: entry.TotalBytes, status: "done");
+                            ShowToast("Đã tải xong: " + entry.Name);
+                        }
+                        else if (op.State == CoreWebView2DownloadState.Interrupted)
+                        {
+                            if (!entry.Cancelled)
+                            {
+                                entry.Failed = true;
+                                if (!_isPrivate && !string.IsNullOrEmpty(entry.Id))
+                                    _storage.UpdateDownload(entry.Id, status: "failed");
+                                ShowToast("Tải thất bại: " + entry.Name);
+                            }
+                            entry.Operation = null;
+                        }
+                    };
+                }
+            }
+
+            if (_config.download_ask_where)
+            {
+                var deferral = args.GetDeferral();
+                args.Handled = true;
+                BeginInvoke((Action)(() =>
+                {
+                    try
+                    {
+                        using (var sfd = new SaveFileDialog())
+                        {
+                            sfd.Title = "Lưu tệp tải xuống";
+                            sfd.InitialDirectory = dlDir;
+                            sfd.FileName = fileName;
+                            sfd.OverwritePrompt = true;
+                            if (sfd.ShowDialog(this) == DialogResult.OK && !string.IsNullOrWhiteSpace(sfd.FileName))
+                            {
+                                string parent = Path.GetDirectoryName(sfd.FileName);
+                                if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                                args.ResultFilePath = sfd.FileName;
+                                StartTracking(sfd.FileName);
+                            }
+                            else
+                            {
+                                args.Cancel = true;
+                            }
+                        }
+                    }
+                    catch
+                    {
+                        args.Cancel = true;
+                    }
+                    finally
+                    {
+                        deferral.Complete();
+                    }
+                }));
+                return;
+            }
 
             string dest = Path.Combine(dlDir, fileName);
             string stem = Path.GetFileNameWithoutExtension(fileName);
@@ -1840,32 +2469,7 @@ namespace FoneBrowser
 
             args.ResultFilePath = dest;
             args.Handled = true;
-
-            var entry = new DownloadItem { Name = Path.GetFileName(dest), FullPath = dest };
-            _downloads.Insert(0, entry);
-            if (_downloads.Count > 20) _downloads.RemoveAt(_downloads.Count - 1);
-            ShowToast("Đang tải: " + entry.Name);
-
-            var op = args.DownloadOperation;
-            op.BytesReceivedChanged += (s, e) =>
-            {
-                if (op.TotalBytesToReceive.HasValue && op.TotalBytesToReceive.Value > 0)
-                    entry.Progress = (double)op.BytesReceived / op.TotalBytesToReceive.Value;
-            };
-            op.StateChanged += (s, e) =>
-            {
-                if (op.State == CoreWebView2DownloadState.Completed)
-                {
-                    entry.Done = true;
-                    entry.Progress = 1.0;
-                    ShowToast("Đã tải xong: " + entry.Name);
-                }
-                else if (op.State == CoreWebView2DownloadState.Interrupted)
-                {
-                    entry.Failed = true;
-                    ShowToast("Tải thất bại: " + entry.Name);
-                }
-            };
+            StartTracking(dest);
         }
 
         private async Task OpenSettingsTabAsync()
@@ -1882,13 +2486,113 @@ namespace FoneBrowser
             await OpenTabAsync("pod://settings", title: "Cài đặt", switchTab: true);
         }
 
+        private async Task HandleDubMessageAsync(BrowserTab tab, string raw)
+        {
+            if (tab == null || !tab.DubEnabled) return;
+            try
+            {
+                var ser = new JavaScriptSerializer { MaxJsonLength = 32 * 1024 * 1024 };
+                var msg = ser.Deserialize<Dictionary<string, object>>(raw);
+                if (msg == null || !msg.ContainsKey("type")) return;
+                string mtype = Convert.ToString(msg["type"]);
+                string videoKey = msg.ContainsKey("videoKey") ? Convert.ToString(msg["videoKey"]) : "";
+                if (!string.IsNullOrEmpty(videoKey)) tab.DubVideoKey = videoKey;
+
+                if (mtype == "status")
+                {
+                    string detail = msg.ContainsKey("detail") ? Convert.ToString(msg["detail"]) : "";
+                    if (!string.IsNullOrEmpty(detail)) SetTabDubStatus(tab, detail);
+                }
+                else if (mtype == "captions")
+                {
+                    string fmt = msg.ContainsKey("format") ? Convert.ToString(msg["format"]) : "json3";
+                    string lang = msg.ContainsKey("lang") ? Convert.ToString(msg["lang"]) : "auto";
+                    object rawData = msg.ContainsKey("raw") ? msg["raw"] : null;
+                    SetTabDubStatus(tab, "Đang chuẩn hóa & dịch phụ đề tiếng Việt…");
+                    var cues = await Task.Run(() => DubbingService.PrepareCuesAsync(fmt, rawData, lang));
+                    if (!tab.DubEnabled || (!string.IsNullOrEmpty(videoKey) && videoKey != tab.DubVideoKey)) return;
+                    if (cues == null || cues.Count == 0)
+                    {
+                        SetTabDubStatus(tab, "Video không có phụ đề để lồng tiếng.");
+                        return;
+                    }
+                    SetTabDubStatus(tab, $"Đang lồng tiếng theo phụ đề ({cues.Count} câu · 0 độ trễ)");
+                    string payload = ser.Serialize(new { cues, videoKey });
+                    if (tab.View?.CoreWebView2 != null)
+                        await tab.View.CoreWebView2.ExecuteScriptAsync($"if(window.__podDub){{window.__podDub.onCuesReady({payload});}}");
+                }
+                else if (mtype == "fetch_track_url")
+                {
+                    string trackUrl = msg.ContainsKey("trackUrl") ? Convert.ToString(msg["trackUrl"]) : "";
+                    string referer = msg.ContainsKey("referer") ? Convert.ToString(msg["referer"]) : "";
+                    string lang = msg.ContainsKey("lang") ? Convert.ToString(msg["lang"]) : "auto";
+                    SetTabDubStatus(tab, "Đang tải phụ đề video…");
+                    string vtt = await DubbingService.FetchUrlTextAsync(trackUrl, referer);
+                    var cues = await Task.Run(() => DubbingService.PrepareCuesAsync("vtt", vtt, lang));
+                    if (!tab.DubEnabled || (!string.IsNullOrEmpty(videoKey) && videoKey != tab.DubVideoKey)) return;
+                    if (cues == null || cues.Count == 0)
+                    {
+                        SetTabDubStatus(tab, "Video không có phụ đề để lồng tiếng.");
+                        return;
+                    }
+                    SetTabDubStatus(tab, $"Đang lồng tiếng theo phụ đề ({cues.Count} câu · 0 độ trễ)");
+                    string payload = ser.Serialize(new { cues, videoKey });
+                    if (tab.View?.CoreWebView2 != null)
+                        await tab.View.CoreWebView2.ExecuteScriptAsync($"if(window.__podDub){{window.__podDub.onCuesReady({payload});}}");
+                }
+                else if (mtype == "no_captions")
+                {
+                    SetTabDubStatus(tab, "Video này không có phụ đề (hãy bật phụ đề CC trên video nếu có).");
+                }
+                else if (mtype == "tts_req")
+                {
+                    int cueId = msg.ContainsKey("id") ? Convert.ToInt32(msg["id"]) : 0;
+                    string text = msg.ContainsKey("text") ? Convert.ToString(msg["text"]) : "";
+                    bool alreadyTr = !msg.ContainsKey("translated") || Convert.ToBoolean(msg["translated"]);
+                    string voice = _config.dub_voice;
+                    double rate = _config.dub_rate;
+                    string customUrl = _config.dub_custom_tts_url;
+
+                    await _dubTtsSem.WaitAsync();
+                    try
+                    {
+                        if (!tab.DubEnabled || (!string.IsNullOrEmpty(videoKey) && videoKey != tab.DubVideoKey)) return;
+                        string viText = alreadyTr ? text : await DubbingService.TranslateToVietnameseAsync(text);
+                        byte[] mp3 = await DubbingService.SynthesizeVietnameseTtsAsync(viText, voice, rate, customUrl);
+                        if (!tab.DubEnabled || (!string.IsNullOrEmpty(videoKey) && videoKey != tab.DubVideoKey)) return;
+                        string dataUrl = (mp3 != null && mp3.Length > 0)
+                            ? ("data:audio/mpeg;base64," + Convert.ToBase64String(mp3))
+                            : "";
+                        string payload = ser.Serialize(new { id = cueId, text = viText, dataUrl, videoKey });
+                        if (tab.View?.CoreWebView2 != null)
+                            await tab.View.CoreWebView2.ExecuteScriptAsync($"if(window.__podDub){{window.__podDub.onTtsReady({payload});}}");
+                    }
+                    finally
+                    {
+                        _dubTtsSem.Release();
+                    }
+                }
+            }
+            catch { }
+        }
+
         private async void OnWebMessageReceived(BrowserTab tab, CoreWebView2WebMessageReceivedEventArgs args)
         {
+            string raw;
+            try { raw = args.TryGetWebMessageAsString(); }
+            catch { return; }
+            if (string.IsNullOrEmpty(raw)) return;
+
+            if (raw.Contains("\"__podDub\""))
+            {
+                await HandleDubMessageAsync(tab, raw);
+                return;
+            }
+
             if (!string.Equals(tab.Url, "pod://settings", StringComparison.OrdinalIgnoreCase) &&
                 !string.Equals(tab.Url, "fone://settings", StringComparison.OrdinalIgnoreCase)) return;
             try
             {
-                string raw = args.TryGetWebMessageAsString();
                 var ser = new JavaScriptSerializer();
                 var msg = ser.Deserialize<Dictionary<string, object>>(raw);
                 if (msg == null || !msg.ContainsKey("type")) return;
@@ -1927,6 +2631,17 @@ namespace FoneBrowser
                         case "restore_session":
                             _config.restore_session = Convert.ToBoolean(val);
                             _config.Save();
+                            break;
+                        case "download_ask_where":
+                            _config.download_ask_where = Convert.ToBoolean(val);
+                            _config.Save();
+                            break;
+                        case "download_dir":
+                            if (!string.IsNullOrWhiteSpace(Convert.ToString(val)))
+                            {
+                                _config.download_dir = Convert.ToString(val).Trim();
+                                _config.Save();
+                            }
                             break;
                         case "hibernate_minutes":
                             _config.hibernate_minutes = Math.Max(0, Math.Min(120, Convert.ToInt32(val ?? 0)));
@@ -1969,6 +2684,12 @@ namespace FoneBrowser
                             break;
                         case "open_private":
                             _app.OpenNewWindow(isPrivate: true);
+                            break;
+                        case "choose_download_dir":
+                            await ChooseDownloadDirAsync();
+                            break;
+                        case "open_download_dir":
+                            try { Process.Start("explorer.exe", "\"" + EnsureDownloadDir() + "\""); } catch { }
                             break;
                     }
                 }
