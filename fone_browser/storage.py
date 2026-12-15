@@ -95,23 +95,31 @@ class BrowserStorage:
         ).fetchall()
         return [dict(r) for r in rows]
 
-    def search_suggestions(self, query: str, limit: int = 8) -> List[Dict]:
+    def search_suggestions(self, query: str, limit: int = 12) -> List[Dict]:
         q = (query or "").strip()
         if not q:
             return []
-        like = f"%{q}%"
+        tokens = [t for t in q.split() if t][:5]
+        if not tokens:
+            return []
+        cond = " AND ".join(["(url LIKE ? OR title LIKE ?)"] * len(tokens))
+        params: List[object] = []
+        for tok in tokens:
+            like = f"%{tok}%"
+            params.extend([like, like])
+        all_params = params + params + [limit]
         rows = self._conn.execute(
-            """
-            SELECT url, title, 1 AS is_bookmark, 999999 AS score FROM bookmarks
-            WHERE url LIKE ? OR title LIKE ?
+            f"""
+            SELECT url, title, 1 AS is_bookmark, 999999 AS score, 10 AS visit_count FROM bookmarks
+            WHERE {cond}
             UNION ALL
-            SELECT url, title, 0 AS is_bookmark, visit_count AS score FROM history
-            WHERE (url LIKE ? OR title LIKE ?)
+            SELECT url, title, 0 AS is_bookmark, visit_count AS score, visit_count FROM history
+            WHERE ({cond})
               AND url NOT IN (SELECT url FROM bookmarks)
             ORDER BY is_bookmark DESC, score DESC
             LIMIT ?
             """,
-            (like, like, like, like, limit),
+            all_params,
         ).fetchall()
         return [dict(r) for r in rows]
 

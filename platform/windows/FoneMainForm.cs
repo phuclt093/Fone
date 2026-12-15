@@ -38,7 +38,7 @@ namespace FoneBrowser
                     Assembly.GetExecutingAssembly().GetName().Version.Major,
                     Assembly.GetExecutingAssembly().GetName().Version.Minor,
                     Assembly.GetExecutingAssembly().GetName().Version.Build)
-                : "0.2.0";
+                : "0.2.1";
 
         private readonly FoneAppContext _app;
         private readonly FoneConfig _config;
@@ -1450,8 +1450,31 @@ namespace FoneBrowser
             _completionsDirty = false;
             var src = new AutoCompleteStringCollection();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var b in _storage.ListBookmarks(40)) if (seen.Add(b.url)) src.Add(b.url);
-            foreach (var h in _storage.RecentHistory(60)) if (seen.Add(h.url)) src.Add(h.url);
+
+            void AddUrlVariants(string rawUrl)
+            {
+                if (string.IsNullOrWhiteSpace(rawUrl) || UrlUtils.IsInternalUrl(rawUrl)) return;
+                string u = rawUrl.Trim();
+                if (seen.Add(u)) src.Add(u);
+                string stripped = u;
+                if (stripped.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) stripped = stripped.Substring(8);
+                else if (stripped.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) stripped = stripped.Substring(7);
+                stripped = stripped.TrimEnd('/');
+                if (!string.IsNullOrEmpty(stripped) && seen.Add(stripped)) src.Add(stripped);
+                if (stripped.StartsWith("www.", StringComparison.OrdinalIgnoreCase))
+                {
+                    string noWww = stripped.Substring(4);
+                    if (!string.IsNullOrEmpty(noWww) && seen.Add(noWww)) src.Add(noWww);
+                }
+            }
+
+            foreach (var b in _storage.ListBookmarks(200)) AddUrlVariants(b.url);
+            if (_config.quick_links != null)
+            {
+                foreach (var ql in _config.quick_links) AddUrlVariants(ql?.url);
+            }
+            foreach (var t in _tabs) AddUrlVariants(t?.Url);
+            foreach (var h in _storage.RecentHistory(300)) AddUrlVariants(h.url);
             _urlBox.AutoCompleteCustomSource = src;
         }
 

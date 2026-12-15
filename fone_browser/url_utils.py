@@ -65,6 +65,96 @@ def is_internal_url(url: str) -> bool:
     return (url or "").strip().lower().startswith(("pod://", "fone://"))
 
 
+def strip_url_for_matching(url: str) -> str:
+    """Bỏ scheme (https://, http://), www. và dấu / cuối để so khớp & gom trùng URL."""
+    s = (url or "").strip().lower()
+    for prefix in ("https://", "http://"):
+        if s.startswith(prefix):
+            s = s[len(prefix):]
+            break
+    if s.startswith("www."):
+        s = s[4:]
+    return s.rstrip("/")
+
+
+def build_omnibox_suggestions(
+    query: str,
+    bookmarks: list[dict],
+    history: list[dict],
+    quick_links: list[dict] | None = None,
+    open_tabs: list[dict] | None = None,
+    limit: int = 8,
+) -> list[dict]:
+    """Xếp hạng gợi ý thanh địa chỉ chuẩn Firefox (không bỏ sót URL theo host/tiêu đề/nhiều từ khóa)."""
+    q = (query or "").strip().lower()
+    if not q:
+        return []
+    tokens = [t for t in q.split() if t]
+    if not tokens:
+        return []
+
+    candidates: dict[str, dict] = {}
+
+    def _consider(url: str, title: str, kind: str, base_bonus: int) -> None:
+        raw_url = (url or "").strip()
+        if not raw_url or raw_url.startswith(("about:", "data:", "javascript:")):
+            return
+        stripped = strip_url_for_matching(raw_url)
+        if not stripped:
+            return
+        clean_title = (title or display_host(raw_url)).strip()
+        hay_url = raw_url.lower()
+        hay_title = clean_title.lower()
+
+        # Mọi từ khóa trong truy vấn đều phải khớp URL hoặc tiêu đề
+        for tok in tokens:
+            if tok not in stripped and tok not in hay_url and tok not in hay_title:
+                return
+
+        host = stripped.split("/", 1)[0]
+        score = base_bonus
+        if host.startswith(q):
+            score += 520
+        elif stripped.startswith(q):
+            score += 460
+        elif q in host:
+            score += 320
+        elif q in stripped:
+            score += 210
+        if hay_title.startswith(q):
+            score += 180
+        elif q in hay_title:
+            score += 90
+        # Ưu tiên trang gốc gọn hơn trang con dài (vd lt-chipmunkt.pages.dev trước ?symbol=...)
+        if "/" not in stripped and "?" not in stripped:
+            score += 45
+
+        existing = candidates.get(stripped)
+        if existing is None or score > existing["score"]:
+            candidates[stripped] = {
+                "url": raw_url,
+                "title": clean_title,
+                "kind": kind,
+                "display_url": stripped,
+                "score": score,
+            }
+
+    for b in bookmarks or []:
+        _consider(b.get("url", ""), b.get("title", ""), "bookmark", 150)
+    for ql in quick_links or []:
+        _consider(ql.get("url", ""), ql.get("title", ""), "quick", 120)
+    for tab in open_tabs or []:
+        u = tab.get("url", "")
+        if not is_internal_url(u):
+            _consider(u, tab.get("title", ""), "tab", 95)
+    for h in history or []:
+        vc = int(h.get("visit_count") or 1)
+        _consider(h.get("url", ""), h.get("title", ""), "history", min(85, 25 + vc * 8))
+
+    ranked = sorted(candidates.values(), key=lambda x: (-x["score"], len(x["display_url"])))
+    return ranked[:limit]
+
+
 def parse_dropped_url_payload(
     is_moz_url: bool,
     raw_bytes: bytes,

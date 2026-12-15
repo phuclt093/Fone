@@ -1,21 +1,21 @@
 {
-  "version": "0.2.0",
-  "tag_name": "v0.2.0",
-  "html_url": "https://github.com/phuclt093/Fone/releases/tag/v0.2.0",
-  "notes": "Tích hợp Lồng tiếng tiếng Việt (giọng Neural Hoài My & Nam Minh miễn phí 0 token + AI Nghe trực tiếp Offline cho mọi video), nâng cấp tiện ích Tải xuống chuẩn Firefox (chuột phải trỏ thẳng tới tệp trong thư mục, chọn thư mục mặc định, công tắc Luôn hỏi nơi lưu trước khi tải, lưu lịch sử tải bền bỉ), thanh tab tràn 100% chiều ngang tự co giãn không scroll, và sửa lỗi phát video TLS trên các server dùng DHE cũ (như multilib.tdtu.edu.vn).",
-  "published_at": "2026-12-15T08:03:00Z",
+  "version": "0.2.1",
+  "tag_name": "v0.2.1",
+  "html_url": "https://github.com/phuclt093/Fone/releases/tag/v0.2.1",
+  "notes": "Khắc phục triệt để thanh tab tự co giãn gọn trong đúng khung cửa sổ (không còn đẩy phình tràn sang màn hình khác khi mở nhiều tab), nâng cấp Popover gợi ý thanh địa chỉ chuẩn Firefox không bỏ sót URL (tìm theo host, tiêu đề, nhiều từ khóa, lối tắt & tab đang mở), và tự động sửa độ tương phản select box trên các trang giao diện tối (như LT_ChipmunkT).",
+  "published_at": "2026-12-15T08:20:30Z",
   "assets": [
     {
-      "name": "Pod-Setup-0.2.0.exe",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.2.0/Pod-Setup-0.2.0.exe"
+      "name": "Pod-Setup-0.2.1.exe",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.2.1/Pod-Setup-0.2.1.exe"
     },
     {
-      "name": "Pod-Portable-0.2.0-win64.zip",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.2.0/Pod-Portable-0.2.0-win64.zip"
+      "name": "Pod-Portable-0.2.1-win64.zip",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.2.1/Pod-Portable-0.2.1-win64.zip"
     },
     {
-      "name": "pod_0.2.0_amd64.deb",
-      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.2.0/pod_0.2.0_amd64.deb"
+      "name": "pod_0.2.1_amd64.deb",
+      "browser_download_url": "https://github.com/phuclt093/Fone/releases/download/v0.2.1/pod_0.2.1_amd64.deb"
     }
   ]
 }

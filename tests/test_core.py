@@ -38,7 +38,13 @@ from fone_browser.settings_page import render_settings_html
 from fone_browser.start_page import render_newtab_html
 from fone_browser.storage import BrowserStorage
 from fone_browser import updater
-from fone_browser.url_utils import display_host, is_internal_url, normalize_input, parse_dropped_url_payload
+from fone_browser.url_utils import (
+    build_omnibox_suggestions,
+    display_host,
+    is_internal_url,
+    normalize_input,
+    parse_dropped_url_payload,
+)
 
 
 class TestUrlUtils(unittest.TestCase):
@@ -68,6 +74,30 @@ class TestUrlUtils(unittest.TestCase):
         self.assertTrue(is_internal_url("fone://newtab"))
         self.assertTrue(is_internal_url("fone://settings"))
         self.assertFalse(is_internal_url("https://example.com"))
+
+    def test_omnibox_suggestions_never_miss_prefix_or_quick_links(self) -> None:
+        res = build_omnibox_suggestions(
+            query="lt-",
+            bookmarks=[{"url": "https://tsnn.tdtu.edu.vn/admin", "title": "TSNN"}],
+            history=[
+                {"url": "https://lt-chipmunkt.pages.dev/?symbol=BTCUSDT&tf=1h", "title": "Chipmunk Chart", "visit_count": 2},
+                {"url": "https://lt-chipmunkt.pages.dev/", "title": "Chipmunk Chart", "visit_count": 4},
+            ],
+            quick_links=[{"url": "https://lt-chipmunkt.pages.dev", "title": "Chipmunk"}],
+            open_tabs=[{"url": "https://lt-chipmunkt.pages.dev/", "title": "BTCUSDT"}],
+        )
+        self.assertGreaterEqual(len(res), 2)
+        # Trang gốc phải lên đầu và gom trùng có/không có dấu / cuối
+        self.assertEqual(res[0]["display_url"], "lt-chipmunkt.pages.dev")
+
+        # Tìm nhiều từ khóa tách rời
+        res2 = build_omnibox_suggestions(
+            query="tsnn video",
+            bookmarks=[],
+            history=[{"url": "https://tsnn.tdtu.edu.vn/admin/quanlyvideo", "title": "Quản lý Video", "visit_count": 1}],
+        )
+        self.assertEqual(len(res2), 1)
+        self.assertIn("quanlyvideo", res2[0]["url"])
 
 
 class TestStorageAndConfig(unittest.TestCase):

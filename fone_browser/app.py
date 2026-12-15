@@ -48,11 +48,120 @@ from .storage import BrowserStorage  # noqa: E402
 from .updater import DOWNLOAD_PAGE, download_deb, fetch_latest_release, install_deb  # noqa: E402
 from .url_utils import (  # noqa: E402
     SEARCH_ENGINES,
+    build_omnibox_suggestions,
     display_host,
     is_internal_url,
     normalize_input,
     parse_dropped_url_payload,
 )
+
+# Khắc phục triệt để lỗi WebKit2GTK vẽ <select> nền trắng + chữ trắng trên các trang giao diện tối
+# chưa khai báo `color-scheme: dark` (vd: LT_ChipmunkT, trang biểu đồ, web quản trị dark theme).
+_DARK_FORM_CONTROLS_JS = r"""
+(function() {
+  if (window.__podDarkFormsInstalled) return;
+  window.__podDarkFormsInstalled = true;
+  const STYLE_ID = '__pod_dark_forms_css';
+  const CHEVRON_SVG = "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path fill='none' stroke='%23cbd5e1' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round' d='M1 1l4 4 4-4'/></svg>\")";
+
+  function parseRgb(str) {
+    if (!str || str === 'transparent') return null;
+    const m = str.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?/i);
+    if (!m) return null;
+    const a = m[4] !== undefined ? parseFloat(m[4]) : 1;
+    if (a < 0.25) return null;
+    return [parseFloat(m[1]), parseFloat(m[2]), parseFloat(m[3])];
+  }
+
+  function lum(rgb) {
+    return (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255;
+  }
+
+  function isDarkPage() {
+    const body = document.body;
+    const html = document.documentElement;
+    const bRgb = body ? parseRgb(getComputedStyle(body).backgroundColor) : null;
+    const hRgb = html ? parseRgb(getComputedStyle(html).backgroundColor) : null;
+    const rgb = bRgb || hRgb;
+    return rgb ? lum(rgb) < 0.36 : false;
+  }
+
+  function ensureStyle(on) {
+    let st = document.getElementById(STYLE_ID);
+    if (!on) {
+      if (st) st.remove();
+      document.querySelectorAll('select[data-pod-dark-select="1"]').forEach(el => el.removeAttribute('data-pod-dark-select'));
+      return;
+    }
+    if (!st) {
+      st = document.createElement('style');
+      st.id = STYLE_ID;
+      st.textContent = [
+        ':root { color-scheme: dark; }',
+        'select[data-pod-dark-select="1"] {',
+        '  color-scheme: dark !important;',
+        '  -webkit-appearance: none !important;',
+        '  appearance: none !important;',
+        '  background-color: rgba(30, 35, 46, 0.94) !important;',
+        '  border: 1px solid rgba(255, 255, 255, 0.16) !important;',
+        '  border-radius: 6px !important;',
+        '  padding-left: 8px !important;',
+        '  padding-right: 26px !important;',
+        '  background-image: ' + CHEVRON_SVG + ' !important;',
+        '  background-repeat: no-repeat !important;',
+        '  background-position: right 8px center !important;',
+        '  background-size: 10px 6px !important;',
+        '}',
+        'select[data-pod-dark-select="1"]:hover {',
+        '  background-color: rgba(42, 49, 64, 0.98) !important;',
+        '  border-color: rgba(255, 255, 255, 0.28) !important;',
+        '}',
+        'select[data-pod-dark-select="1"] option, select[data-pod-dark-select="1"] optgroup {',
+        '  background-color: #1c212c !important;',
+        '  color: #edf2f7 !important;',
+        '}',
+      ].join('\n');
+      (document.head || document.documentElement).appendChild(st);
+    }
+  }
+
+  function apply() {
+    if (!document.documentElement || !document.body) return;
+    if (!isDarkPage()) {
+      ensureStyle(false);
+      return;
+    }
+    ensureStyle(true);
+    document.querySelectorAll('select').forEach(sel => {
+      if (sel.getAttribute('data-pod-dark-select') === '1') return;
+      const cs = getComputedStyle(sel);
+      const app = (cs.appearance || cs.webkitAppearance || '').toLowerCase();
+      if (app === 'none') return;
+      const fg = parseRgb(cs.color);
+      const bg = parseRgb(cs.backgroundColor);
+      const fgIsLight = fg ? lum(fg) > 0.45 : true;
+      const bgMissingOrLight = !bg || lum(bg) > 0.55;
+      if (fgIsLight && bgMissingOrLight) {
+        sel.setAttribute('data-pod-dark-select', '1');
+      }
+    });
+  }
+
+  let timer = null;
+  function schedule() {
+    if (timer) return;
+    timer = setTimeout(() => { timer = null; apply(); }, 180);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', apply, { once: true });
+  } else {
+    apply();
+  }
+  const obs = new MutationObserver(schedule);
+  obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'], childList: true, subtree: true });
+})();
+"""
 
 
 def _sym_icon(name: str, size: Gtk.IconSize = Gtk.IconSize.MENU) -> Gtk.Image:
@@ -200,8 +309,9 @@ class BrowserTab:
         self.tab_label = Gtk.Label()
         self.tab_label.get_style_context().add_class("fone-tab-title")
         self.tab_label.set_ellipsize(Pango.EllipsizeMode.END)
-        self.tab_label.set_max_width_chars(24)
-        self.tab_label.set_width_chars(16)
+        # Đặt width_chars=1 để nhãn không ép chiều rộng tối thiểu làm phình cửa sổ khi mở nhiều tab
+        self.tab_label.set_max_width_chars(1)
+        self.tab_label.set_width_chars(1)
         self.tab_label.set_xalign(0.0)
 
         self.close_btn = Gtk.Button()
@@ -302,18 +412,22 @@ class BrowserTab:
         self.update_tab_label()
 
     def set_tab_width(self, width: int) -> None:
-        """Tự co giãn chiều rộng tab theo toàn bộ thanh tiêu đề (không dùng scroll ngang)."""
+        """Tự co giãn chiều rộng tab gọn trong khung cửa sổ hiện tại (không bao giờ đẩy phình cửa sổ)."""
         if self.pinned:
             return
-        w = max(54, min(215, int(width)))
+        w = max(34, min(215, int(width)))
         if self._tab_width != w:
             self._tab_width = w
             self.tab_widget.set_size_request(w, 32)
             inner = self.tab_widget.get_child()
             if inner is not None:
-                inner.set_margin_start(6 if w < 96 else 10)
-                inner.set_margin_end(4 if w < 96 else 6)
-        show_close = self._is_active or (w >= 92)
+                inner.set_margin_start(5 if w < 72 else (7 if w < 104 else 10))
+                inner.set_margin_end(4 if w < 104 else 6)
+        if w < 52:
+            self.tab_label.hide()
+        else:
+            self.tab_label.show()
+        show_close = (self._is_active and w >= 58) or (w >= 96)
         if show_close:
             self.close_btn.show()
         else:
@@ -335,6 +449,18 @@ class BrowserTab:
             try:
                 ucm.register_script_message_handler("podDub")
                 ucm.connect("script-message-received::podDub", self._on_dub_message)
+            except Exception:
+                pass
+            try:
+                ucm.add_script(
+                    WebKit2.UserScript.new(
+                        _DARK_FORM_CONTROLS_JS,
+                        WebKit2.UserContentInjectedFrames.ALL_FRAMES,
+                        WebKit2.UserScriptInjectionTime.END,
+                        None,
+                        None,
+                    )
+                )
             except Exception:
                 pass
 
@@ -761,7 +887,7 @@ class BrowserTab:
         else:
             sc.remove_class("active")
         if not self.pinned:
-            if self._is_active or self._tab_width >= 92:
+            if (self._is_active and self._tab_width >= 58) or self._tab_width >= 96:
                 self.close_btn.show()
             else:
                 self.close_btn.hide()
@@ -788,6 +914,9 @@ class BrowserTab:
             uri = wv.get_uri() or self.url
             if uri and not is_internal_url(uri):
                 self.url = uri
+                if not self.window.is_private:
+                    self.window.storage.record_visit(uri, wv.get_title() or display_host(uri))
+                    self.window._completions_dirty = True
         elif event == WebKit2.LoadEvent.FINISHED:
             self.is_loading = False
             self.progress = 1.0
@@ -1080,8 +1209,15 @@ class FoneWindow(Gtk.ApplicationWindow):
         self.get_style_context().add_class("fone-window")
         if self.is_private:
             self.get_style_context().add_class("fone-private")
-        if self.config.get("dark_mode", True):
+        dark_on = bool(self.config.get("dark_mode", True))
+        if dark_on:
             self.get_style_context().add_class("fone-dark")
+        try:
+            gtk_settings = Gtk.Settings.get_default()
+            if gtk_settings is not None:
+                gtk_settings.set_property("gtk-application-prefer-dark-theme", dark_on)
+        except Exception:
+            pass
 
         icon_path = ROOT_DIR / "assets" / "fone-icon.svg"
         self.fone_mini_pixbuf: Optional[GdkPixbuf.Pixbuf] = None
@@ -1211,16 +1347,24 @@ class FoneWindow(Gtk.ApplicationWindow):
             pass
 
     def _build_ui(self) -> None:
-        # ---- 1. CSD HEADERBAR: Dải tab tràn hết chiều rộng tự co giãn (KHÔNG scroll ngang) + nút + + RAM chip + nút cửa sổ ----
+        # ---- 1. CSD HEADERBAR: Dải tab tự co giãn gọn trong khung cửa sổ (KHÔNG scroll, KHÔNG đẩy tràn màn hình) ----
         header = Gtk.HeaderBar()
         header.set_show_close_button(True)
         header.set_has_subtitle(False)
         header.get_style_context().add_class("fone-headerbar")
 
+        # PolicyType.EXTERNAL: ẩn hoàn toàn scrollbar & giữ min-width=0 để mở bao nhiêu tab cũng không đẩy phình cửa sổ
+        self.tab_clip = Gtk.ScrolledWindow()
+        self.tab_clip.get_style_context().add_class("fone-tab-scroll")
+        self.tab_clip.set_policy(Gtk.PolicyType.EXTERNAL, Gtk.PolicyType.NEVER)
+        self.tab_clip.set_propagate_natural_width(False)
+        self.tab_clip.set_propagate_natural_height(True)
+        self.tab_clip.set_hexpand(True)
+        self.tab_clip.set_valign(Gtk.Align.CENTER)
+
         self.tabs_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
         self.tabs_box.set_valign(Gtk.Align.CENTER)
-        self.tabs_box.set_halign(Gtk.Align.FILL)
-        self.tabs_box.set_hexpand(True)
+        self.tabs_box.set_halign(Gtk.Align.START)
         self.btn_add_tab = Gtk.Button()
         self.btn_add_tab.set_image(_sym_icon("list-add-symbolic", Gtk.IconSize.MENU))
         self.btn_add_tab.set_relief(Gtk.ReliefStyle.NONE)
@@ -1233,11 +1377,11 @@ class FoneWindow(Gtk.ApplicationWindow):
         self.btn_add_tab.connect("drag-data-received", self._on_newtab_drop_received)
         self.tabs_box.pack_start(self.btn_add_tab, False, False, 0)
 
-        self.tabs_box.drag_dest_set(Gtk.DestDefaults.ALL, _URL_DROP_TARGETS, Gdk.DragAction.COPY | Gdk.DragAction.LINK)
-        self.tabs_box.connect("drag-data-received", self._on_newtab_drop_received)
-        # Đặt trực tiếp tabs_box làm custom_title tràn hết chiều ngang HeaderBar (không bị cắt giữa 50% & không có scrollbar)
-        header.set_custom_title(self.tabs_box)
-        self.connect("size-allocate", self._on_window_size_allocate)
+        self.tab_clip.add(self.tabs_box)
+        self.tab_clip.drag_dest_set(Gtk.DestDefaults.ALL, _URL_DROP_TARGETS, Gdk.DragAction.COPY | Gdk.DragAction.LINK)
+        self.tab_clip.connect("drag-data-received", self._on_newtab_drop_received)
+        self.tab_clip.connect("size-allocate", self._on_window_size_allocate)
+        header.set_custom_title(self.tab_clip)
 
         self.btn_ram = Gtk.Button(label="… MB")
         self.btn_ram.set_relief(Gtk.ReliefStyle.NONE)
@@ -1314,8 +1458,10 @@ class FoneWindow(Gtk.ApplicationWindow):
         self.url_entry.get_style_context().add_class("fone-omni-entry")
         self.url_entry.set_placeholder_text("Tìm kiếm hoặc nhập địa chỉ web...")
         self.url_entry.connect("activate", self._on_url_activate)
+        self.url_entry.connect("changed", self._on_url_changed)
+        self.url_entry.connect("key-press-event", self._on_url_key_press)
         self.url_entry.connect("focus-in-event", self._on_url_focus_in)
-        self.url_entry.connect("focus-out-event", lambda _w, _e: (self.omnibox_wrap.get_style_context().remove_class("focused"), False)[1])
+        self.url_entry.connect("focus-out-event", self._on_url_focus_out)
         self.url_entry.connect("populate-popup", self._on_url_entry_populate_popup)
 
         # Cho phép thả liên kết/URL trực tiếp vào Omnibox để mở ngay trên tab hiện tại
@@ -1324,16 +1470,19 @@ class FoneWindow(Gtk.ApplicationWindow):
         self.omnibox_wrap.connect("drag-leave", lambda w, *_a: w.get_style_context().remove_class("drop-hover"))
         self.omnibox_wrap.connect("drag-data-received", self._on_omnibox_drop_received)
 
-        self.url_store = Gtk.ListStore(str, str)
-        completion = Gtk.EntryCompletion()
-        completion.set_model(self.url_store)
-        completion.set_text_column(0)
-        completion.set_minimum_key_length(1)
-        completion.set_inline_completion(False)
-        completion.set_match_func(self._match_completion, None)
-        completion.connect("match-selected", self._on_completion_selected)
-        self.url_entry.set_completion(completion)
-        self.refresh_url_completions()
+        # Popover gợi ý thanh địa chỉ chuẩn Firefox (không bỏ sót URL như Gtk.EntryCompletion mặc định)
+        self._suppress_url_suggest = False
+        self._omni_items: List[Dict] = []
+        self._omni_rows: List[Gtk.EventBox] = []
+        self._omni_sel_idx = -1
+        self.url_popover = Gtk.Popover.new(self.omnibox_wrap)
+        self.url_popover.set_modal(False)
+        self.url_popover.set_position(Gtk.PositionType.BOTTOM)
+        self.url_popover.set_transitions_enabled(False)
+        self.url_popover.set_constrain_to(Gtk.PopoverConstraint.NONE)
+        self.url_suggest_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        self.url_suggest_box.set_border_width(6)
+        self.url_popover.add(self.url_suggest_box)
 
         self.omnibox_wrap.pack_start(self.url_entry, True, True, 0)
 
@@ -1548,8 +1697,153 @@ class FoneWindow(Gtk.ApplicationWindow):
 
     def _on_url_focus_in(self, _w: Gtk.Widget, _e) -> bool:
         self.omnibox_wrap.get_style_context().add_class("focused")
-        if self._completions_dirty:
-            self.refresh_url_completions()
+        return False
+
+    def _on_url_focus_out(self, _w: Gtk.Widget, _e) -> bool:
+        self.omnibox_wrap.get_style_context().remove_class("focused")
+        self._hide_url_suggestions()
+        return False
+
+    def _hide_url_suggestions(self) -> None:
+        self._omni_sel_idx = -1
+        if self.url_popover.get_visible():
+            self.url_popover.popdown()
+
+    def _set_url_entry_silent(self, text: str) -> None:
+        self._suppress_url_suggest = True
+        try:
+            self.url_entry.set_text(text)
+        finally:
+            self._suppress_url_suggest = False
+
+    def _on_url_changed(self, entry: Gtk.Entry) -> None:
+        if self._suppress_url_suggest or not entry.has_focus():
+            return
+        q = (entry.get_text() or "").strip()
+        if not q:
+            self._hide_url_suggestions()
+            return
+        self._update_url_suggestions(q)
+
+    def _update_url_suggestions(self, query: str) -> None:
+        db_hits = self.storage.search_suggestions(query, limit=18)
+        bms = [h for h in db_hits if h.get("is_bookmark")]
+        hist = [h for h in db_hits if not h.get("is_bookmark")]
+        open_tabs = [{"url": t.url, "title": t.title} for t in self.tabs if not is_internal_url(t.url)]
+        items = build_omnibox_suggestions(
+            query=query,
+            bookmarks=bms,
+            history=hist,
+            quick_links=self.config.get("quick_links", []),
+            open_tabs=open_tabs,
+            limit=8,
+        )
+        self._omni_items = items
+        self._omni_rows = []
+        self._omni_sel_idx = -1
+
+        for ch in list(self.url_suggest_box.get_children()):
+            self.url_suggest_box.remove(ch)
+            ch.destroy()
+
+        if not items:
+            self._hide_url_suggestions()
+            return
+
+        w = max(360, self.omnibox_wrap.get_allocated_width() - 8)
+        self.url_suggest_box.set_size_request(w, -1)
+
+        icon_map = {
+            "bookmark": ("starred-symbolic", "Dấu trang"),
+            "quick": ("emblem-favorite-symbolic", "Lối tắt"),
+            "tab": ("go-jump-symbolic", "Đang mở"),
+            "history": ("document-open-recent-symbolic", "Lịch sử"),
+        }
+
+        for idx, it in enumerate(items):
+            ev = Gtk.EventBox()
+            ev.set_visible_window(True)
+            ev.get_style_context().add_class("fone-omni-row")
+
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            ico_name, badge_txt = icon_map.get(it["kind"], ("web-browser-symbolic", ""))
+            ico = _sym_icon(ico_name, Gtk.IconSize.MENU)
+            row.pack_start(ico, False, False, 0)
+
+            text_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+            lbl_t = Gtk.Label(label=it["title"])
+            lbl_t.set_xalign(0.0)
+            lbl_t.set_ellipsize(Pango.EllipsizeMode.END)
+            lbl_t.get_style_context().add_class("fone-omni-title")
+            lbl_u = Gtk.Label(label=it["display_url"])
+            lbl_u.set_xalign(0.0)
+            lbl_u.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+            lbl_u.get_style_context().add_class("fone-omni-url")
+            text_col.pack_start(lbl_t, False, False, 0)
+            text_col.pack_start(lbl_u, False, False, 0)
+            row.pack_start(text_col, True, True, 0)
+
+            if badge_txt:
+                bd = Gtk.Label(label=badge_txt)
+                bd.set_valign(Gtk.Align.CENTER)
+                bd.get_style_context().add_class("fone-omni-badge")
+                row.pack_end(bd, False, False, 0)
+
+            ev.add(row)
+
+            def _on_pick(_w, event, url=it["url"]):
+                if event.button == 1:
+                    self._hide_url_suggestions()
+                    self._navigate_current(url)
+                    tab = self.current_tab()
+                    if tab and tab.webview:
+                        tab.webview.grab_focus()
+                    return True
+                return False
+
+            ev.connect("button-press-event", _on_pick)
+            self.url_suggest_box.pack_start(ev, False, False, 0)
+            self._omni_rows.append(ev)
+
+        self.url_suggest_box.show_all()
+        if not self.url_popover.get_visible():
+            self.url_popover.popup()
+
+    def _highlight_omni_row(self, new_idx: int) -> None:
+        if not self._omni_rows:
+            return
+        for i, row in enumerate(self._omni_rows):
+            sc = row.get_style_context()
+            if i == new_idx:
+                sc.add_class("selected")
+            else:
+                sc.remove_class("selected")
+        self._omni_sel_idx = new_idx
+        if 0 <= new_idx < len(self._omni_items):
+            self._set_url_entry_silent(self._omni_items[new_idx]["url"])
+            self.url_entry.set_position(-1)
+
+    def _on_url_key_press(self, _entry: Gtk.Entry, event: Gdk.EventKey) -> bool:
+        kv = event.keyval
+        if kv == Gdk.KEY_Escape:
+            if self.url_popover.get_visible():
+                self._hide_url_suggestions()
+                return True
+            return False
+        if not self.url_popover.get_visible() or not self._omni_items:
+            return False
+        if kv == Gdk.KEY_Down:
+            nxt = (self._omni_sel_idx + 1) % len(self._omni_items)
+            self._highlight_omni_row(nxt)
+            return True
+        if kv == Gdk.KEY_Up:
+            nxt = (self._omni_sel_idx - 1) % len(self._omni_items)
+            self._highlight_omni_row(nxt)
+            return True
+        if kv == Gdk.KEY_Tab:
+            pick_idx = self._omni_sel_idx if self._omni_sel_idx >= 0 else 0
+            self._highlight_omni_row(pick_idx)
+            return True
         return False
 
     # ---- Floating toast / hover link ----
@@ -1741,22 +2035,23 @@ class FoneWindow(Gtk.ApplicationWindow):
             self.select_tab(self.tabs[next_idx])
         self._relayout_tab_widths()
 
-    def _on_window_size_allocate(self, _win: Gtk.Widget, alloc: Gdk.Rectangle) -> None:
-        if alloc.width > 100 and abs(alloc.width - self._last_alloc_width) >= 6:
+    def _on_window_size_allocate(self, _widget: Gtk.Widget, alloc: Gdk.Rectangle) -> None:
+        if alloc.width > 100 and abs(alloc.width - self._last_alloc_width) >= 4:
             self._last_alloc_width = alloc.width
             self._relayout_tab_widths()
 
     def _relayout_tab_widths(self) -> None:
-        """Tính lại chiều rộng tab để luôn tràn đều 100% thanh tiêu đề mà không bao giờ phải cuộn ngang."""
+        """Tự co giãn chiều rộng tab nằm gọn trong khung cửa sổ hiện tại (không bao giờ tràn màn hình)."""
         normal_tabs = [t for t in self.tabs if not t.pinned]
         if not normal_tabs:
             return
         pinned_count = len(self.tabs) - len(normal_tabs)
-        win_w = self._last_alloc_width or self.get_allocated_width() or self.get_size()[0] or 1280
-        ram_reserve = 96 if self.btn_ram.get_visible() else 0
-        # Chừa không gian cho nút cửa sổ (— □ ×), chip RAM (nếu bật), tab ghim và nút '+'
-        avail = max(240, win_w - 156 - ram_reserve - pinned_count * 40 - 44)
-        per_tab = max(54, min(215, (avail // len(normal_tabs)) - 3))
+        clip_w = self._last_alloc_width or self.tab_clip.get_allocated_width()
+        if clip_w < 120:
+            clip_w = max(480, (self.get_size()[0] or 1280) - 160)
+        # Chừa chỗ chính xác cho tab ghim (39px/tab) + nút '+' (36px) + đệm nhỏ (8px)
+        avail = max(120, clip_w - pinned_count * 39 - 44)
+        per_tab = max(34, min(215, (avail // len(normal_tabs)) - 3))
         for t in normal_tabs:
             t.set_tab_width(per_tab)
 
@@ -1809,7 +2104,13 @@ class FoneWindow(Gtk.ApplicationWindow):
         tab.load_url(url)
 
     def _on_url_activate(self, entry: Gtk.Entry) -> None:
-        self._navigate_current(entry.get_text())
+        chosen = (
+            self._omni_items[self._omni_sel_idx]["url"]
+            if (self.url_popover.get_visible() and 0 <= self._omni_sel_idx < len(self._omni_items))
+            else entry.get_text()
+        )
+        self._hide_url_suggestions()
+        self._navigate_current(chosen)
         tab = self.current_tab()
         if tab and tab.webview:
             tab.webview.grab_focus()
@@ -1843,7 +2144,7 @@ class FoneWindow(Gtk.ApplicationWindow):
             shown_url = "pod://settings" if low in ("pod://settings", "fone://settings") else ("" if is_internal_url(low) else tab.url)
             if self._last_url_text != shown_url:
                 self._last_url_text = shown_url
-                self.url_entry.set_text(shown_url)
+                self._set_url_entry_silent(shown_url)
         wv = tab.webview
         can_back = bool(wv and wv.can_go_back())
         can_fwd = bool(wv and wv.can_go_forward())
@@ -2904,6 +3205,12 @@ class FoneWindow(Gtk.ApplicationWindow):
             sc.add_class("fone-dark")
         else:
             sc.remove_class("fone-dark")
+        try:
+            gtk_settings = Gtk.Settings.get_default()
+            if gtk_settings is not None:
+                gtk_settings.set_property("gtk-application-prefer-dark-theme", nxt)
+        except Exception:
+            pass
         self.refresh_bookmarks_bar()
         for t in self.tabs:
             if is_internal_url(t.url) and not t.hibernated:
@@ -2997,28 +3304,6 @@ class FoneWindow(Gtk.ApplicationWindow):
     # ---- Autocomplete, Bookmark & Lịch sử ----
     def refresh_url_completions(self) -> None:
         self._completions_dirty = False
-        self.url_store.clear()
-        seen = set()
-        for b in self.storage.list_bookmarks(40):
-            if b["url"] not in seen:
-                seen.add(b["url"])
-                self.url_store.append([b["url"], b["title"]])
-        for h in self.storage.recent_history(60):
-            if h["url"] not in seen:
-                seen.add(h["url"])
-                self.url_store.append([h["url"], h["title"]])
-
-    def _match_completion(self, _comp: Gtk.EntryCompletion, key: str, tree_iter, _data) -> bool:
-        k = (key or "").lower()
-        url = (self.url_store.get_value(tree_iter, 0) or "").lower()
-        title = (self.url_store.get_value(tree_iter, 1) or "").lower()
-        return k in url or k in title
-
-    def _on_completion_selected(self, _comp: Gtk.EntryCompletion, model, tree_iter) -> bool:
-        url = model.get_value(tree_iter, 0)
-        if url:
-            self._navigate_current(url)
-        return True
 
     def _toggle_bookmark(self) -> None:
         tab = self.current_tab()
