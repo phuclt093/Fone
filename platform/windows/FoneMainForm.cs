@@ -148,9 +148,10 @@ namespace FoneBrowser
             _palette = ThemePalette.Create(_config.dark_mode, _isPrivate);
 
             Text = _isPrivate ? "[Ẩn danh] Pod" : "Pod";
-            Width = 1280;
-            Height = 820;
-            MinimumSize = new Size(760, 480);
+            var area = Screen.FromPoint(System.Windows.Forms.Cursor.Position).WorkingArea;
+            Size = new Size(Math.Min(1280, area.Width * 95 / 100),
+                            Math.Min(820, area.Height * 95 / 100));
+            MinimumSize = new Size(Math.Min(640, Width), Math.Min(400, Height));
             StartPosition = FormStartPosition.CenterScreen;
             KeyPreview = true;
             DoubleBuffered = true;

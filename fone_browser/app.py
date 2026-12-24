@@ -1167,6 +1167,8 @@ class BrowserTab:
         box.set_halign(Gtk.Align.CENTER)
         box.get_style_context().add_class("fone-hibernated-box")
         lbl = Gtk.Label(label=f"Tab đang ngủ đông để tiết kiệm RAM\n{self.url}")
+        lbl.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+        lbl.set_max_width_chars(72)
         lbl.set_justify(Gtk.Justification.CENTER)
         box.pack_start(lbl, False, False, 0)
         box.show_all()
@@ -1741,7 +1743,14 @@ class FoneWindow(Gtk.ApplicationWindow):
         self._globe_light_pb = _make_globe_pixbuf(False)
         self._sidebar_panel_mode: Optional[str] = None
 
-        self.set_default_size(1280, 820)
+        display = self.get_display()
+        monitor = display.get_primary_monitor() or display.get_monitor(0)
+        width, height = 1280, 820
+        if monitor:
+            area = monitor.get_workarea()
+            width = min(width, int(area.width * 0.95))
+            height = min(height, int(area.height * 0.95))
+        self.set_default_size(width, height)
         self.set_position(Gtk.WindowPosition.CENTER)
         self.get_style_context().add_class("fone-window")
         if self.is_private:
@@ -1991,6 +2000,7 @@ class FoneWindow(Gtk.ApplicationWindow):
         self.omnibox_wrap.pack_start(self.url_drag_handle, False, False, 0)
 
         self.url_entry = Gtk.Entry()
+        self.url_entry.set_width_chars(1)
         self.url_entry.set_has_frame(False)
         self.url_entry.get_style_context().add_class("fone-omni-entry")
         self.url_entry.set_placeholder_text("Tìm kiếm hoặc nhập địa chỉ web...")
@@ -2170,6 +2180,8 @@ class FoneWindow(Gtk.ApplicationWindow):
         # 4C. Khung hiển thị trang web + Floating hover pill
         overlay = Gtk.Overlay()
         self.stack = Gtk.Stack()
+        # Tab nền không được quyết định kích thước tối thiểu của cửa sổ.
+        self.stack.set_homogeneous(False)
         self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
         overlay.add(self.stack)
 
